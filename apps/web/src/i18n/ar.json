@@ -1,0 +1,19 @@
+{
+  "app": {
+    "name": "قياس",
+    "tagline": "منصة اختبارات التوظيف",
+    "confidential": "سري — للاستخدام الداخلي"
+  },
+  "lang": {
+    "switch": "English"
+  },
+  "login": {
+    "title": "تسجيل الدخول",
+    "subtitle": "ادخل إلى لوحة شركتك",
+    "email": "البريد الإلكتروني",
+    "emailPlaceholder": "name@company.com",
+    "password": "كلمة المرور",
+    "submit": "دخول",
+    "m0Note": "الربط بالخدمة يكتمل في المعلم الأول؛ هذه واجهة الهيكل."
+  }
+}

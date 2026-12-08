@@ -1,0 +1,19 @@
+{
+  "app": {
+    "name": "Qiyas",
+    "tagline": "Hiring assessments platform",
+    "confidential": "Confidential — internal use"
+  },
+  "lang": {
+    "switch": "العربية"
+  },
+  "login": {
+    "title": "Sign in",
+    "subtitle": "Enter your company workspace",
+    "email": "Email",
+    "emailPlaceholder": "name@company.com",
+    "password": "Password",
+    "submit": "Sign in",
+    "m0Note": "Backend wiring lands in milestone M1; this is the shell."
+  }
+}

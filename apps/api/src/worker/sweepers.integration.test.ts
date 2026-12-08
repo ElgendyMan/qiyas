@@ -1,0 +1,136 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
+import { createPool } from "@qiyas/db";
+import { hashToken } from "@qiyas/core";
+import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue } from "./sweepers.js";
+
+/** اختبارات تكامل على قاعدة حقيقية بعد الهجرة؛ تعمل فقط إذا حُدِّد DATABASE_URL (كما في خط التكامل).
+ * ملاحظة: الدعوة فريدة لكل (اختبار، بريد) فتستخدم كل بذرة بريدًا مختلفًا. */
+const url = process.env.DATABASE_URL;
+const slug = `m0-worker-${Date.now()}`;
+const ctx: { company: string; test: string; candidate: string } = { company: "", test: "", candidate: "" };
+let pool: Pool;
+let mail = 0;
+
+function nextEmail(): string {
+  mail += 1;
+  return `candidate-${mail}@m0.test`;
+}
+
+describe.skipIf(!url)("العامل الخلفي على قاعدة حقيقية", () => {
+  beforeAll(async () => {
+    pool = createPool(url!);
+    const company = (await pool.query("INSERT INTO companies (name, slug) VALUES ($1, $2) RETURNING id", ["شركة اختبار العامل", slug])).rows[0].id;
+    const role = (await pool.query("SELECT unnest(enum_range(NULL::staff_role)) AS role LIMIT 1")).rows[0].role;
+    const staff = (await pool.query("INSERT INTO staff_users (company_id, email, name, role) VALUES ($1, $2, $3, $4) RETURNING id", [company, "owner@m0.test", "مالك", role])).rows[0].id;
+    const test = (await pool.query(
+      "INSERT INTO tests (company_id, title_ar, duration_min, pass_threshold_pct, created_by) VALUES ($1, $2, 30, 60, $3) RETURNING id",
+      [company, "اختبار مبدئي", staff],
+    )).rows[0].id;
+    const candidate = (await pool.query("INSERT INTO candidates (company_id, email, name) VALUES ($1, $2, $3) RETURNING id", [company, "candidate@m0.test", "متقدم"])).rows[0].id;
+    Object.assign(ctx, { company, test, candidate });
+  });
+
+  it("يغلق الدعوة المنتهية ويترك غير المنتهية", async () => {
+    const expiredEmail = nextEmail();
+    const futureEmail = nextEmail();
+    const expiredId = (await pool.query(
+      `INSERT INTO invitations (company_id, test_id, candidate_id, candidate_email, token_hash, status, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 'sent', now() - interval '5 minutes') RETURNING id`,
+      [ctx.company, ctx.test, ctx.candidate, expiredEmail, hashToken(`expired-${expiredEmail}`)],
+    )).rows[0].id;
+    await pool.query(
+      `INSERT INTO invitations (company_id, test_id, candidate_id, candidate_email, token_hash, status, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 'sent', now() + interval '2 days')`,
+      [ctx.company, ctx.test, ctx.candidate, futureEmail, hashToken(`future-${futureEmail}`)],
+    );
+
+    const closed = await closeExpiredInvitations(pool);
+    expect(closed).toBeGreaterThanOrEqual(1);
+    expect((await pool.query("SELECT status FROM invitations WHERE id = $1", [expiredId])).rows[0].status).toBe("expired");
+    const stillSent = (await pool.query("SELECT count(*)::int AS n FROM invitations WHERE company_id = $1 AND status = 'sent'", [ctx.company])).rows[0].n;
+    expect(stillSent).toBe(1);
+  });
+
+  it("يغلق المحاولة الجارية المنتهية بسبب النظام", async () => {
+    // المحاولة مرتبطة بدعوة (قيد attempts_source_check: دعوة أو رابط لا كلاهما ولا عدمهما)
+    const email = nextEmail();
+    const invitation = (await pool.query(
+      `INSERT INTO invitations (company_id, test_id, candidate_id, candidate_email, token_hash, status, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 'sent', now() + interval '2 days') RETURNING id`,
+      [ctx.company, ctx.test, ctx.candidate, email, hashToken(`attempt-inv-${email}`)],
+    )).rows[0].id;
+    const attempt = (await pool.query(
+      `INSERT INTO attempts (company_id, test_id, candidate_id, invitation_id, token_hash, attempt_no, locale, question_order, consent_text, consent_accepted_at, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 1, 'ar', '{}', 'نص الموافقة', now(), now() - interval '1 minute') RETURNING id`,
+      [ctx.company, ctx.test, ctx.candidate, invitation, hashToken(`attempt-${Math.random()}`)],
+    )).rows[0].id;
+    const closed = await closeExpiredAttempts(pool);
+    expect(closed).toBeGreaterThanOrEqual(1);
+    const row = (await pool.query("SELECT status, closed_via, submitted_at FROM attempts WHERE id = $1", [attempt])).rows[0];
+    expect(row.status).toBe("expired");
+    expect(row.closed_via).toBe("system");
+    expect(row.submitted_at).not.toBeNull();
+  });
+
+  it("يعالج طابور البريد: المرسل ينجح والفاشل يعود بتراجع ثم يفشل نهائيًا", async () => {
+    const ok = (await pool.query(
+      "INSERT INTO email_log (company_id, to_email, template) VALUES ($1, $2, 'invitation') RETURNING id",
+      [ctx.company, "ok@m0.test"],
+    )).rows[0].id;
+    const bad = (await pool.query(
+      "INSERT INTO email_log (company_id, to_email, template) VALUES ($1, $2, 'invitation') RETURNING id",
+      [ctx.company, "bad@m0.test"],
+    )).rows[0].id;
+
+    const result = await processEmailQueue(pool, async (row) => {
+      if (row.to_email === "bad@m0.test") throw new Error("smtp 504");
+    });
+    expect(result.sent).toBe(1);
+
+    const okRow = (await pool.query("SELECT status, attempt_count FROM email_log WHERE id = $1", [ok])).rows[0];
+    expect(okRow.status).toBe("sent");
+    expect(Number(okRow.attempt_count)).toBe(1);
+
+    const badRow = (await pool.query("SELECT status, attempt_count, next_attempt_at FROM email_log WHERE id = $1", [bad])).rows[0];
+    expect(badRow.status).toBe("queued");
+    expect(Number(badRow.attempt_count)).toBe(1);
+    expect(new Date(badRow.next_attempt_at).getTime()).toBeGreaterThan(Date.now());
+
+    // لا يُسحب الصف قبل موعد إعادة المحاولة
+    const idle = await processEmailQueue(pool, async () => {});
+    expect(idle.processed).toBe(0);
+
+    // بعد محاولات فاشلة إضافية يُعلَّم فاشلًا نهائيًا عند الحد الخامس
+    await pool.query("UPDATE email_log SET next_attempt_at = now() WHERE id = $1", [bad]);
+    for (let i = 0; i < 4; i += 1) {
+      await processEmailQueue(pool, async (row) => {
+        if (row.id === bad) throw new Error("smtp 504");
+      });
+      await pool.query("UPDATE email_log SET next_attempt_at = now() WHERE id = $1", [bad]);
+    }
+    const final = (await pool.query("SELECT status, attempt_count FROM email_log WHERE id = $1", [bad])).rows[0];
+    expect(final.status).toBe("failed");
+    expect(Number(final.attempt_count)).toBe(5);
+  });
+
+  afterAll(async () => {
+    if (pool) {
+      // حذف الأبناء قبل الأب: المخطط لا يسمح بحذف شركة لها أعضاء أو اختبارات بلا CASCADE (عمدًا)
+      const id = ctx.company;
+      if (id) {
+        await pool.query("DELETE FROM email_log WHERE company_id = $1", [id]);
+        await pool.query("DELETE FROM attempt_answers WHERE attempt_id IN (SELECT id FROM attempts WHERE company_id = $1)", [id]);
+        await pool.query("DELETE FROM attempts WHERE company_id = $1", [id]);
+        await pool.query("DELETE FROM invitations WHERE company_id = $1", [id]);
+        await pool.query("DELETE FROM test_links WHERE company_id = $1", [id]);
+        await pool.query("DELETE FROM test_questions WHERE company_id = $1", [id]);
+        await pool.query("DELETE FROM tests WHERE company_id = $1", [id]);
+        await pool.query("DELETE FROM candidates WHERE company_id = $1", [id]);
+        await pool.query("DELETE FROM staff_users WHERE company_id = $1", [id]);
+        await pool.query("DELETE FROM companies WHERE id = $1", [id]);
+      }
+      await pool.end();
+    }
+  });
+});

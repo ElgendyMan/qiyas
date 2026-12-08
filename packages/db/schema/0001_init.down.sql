@@ -1,0 +1,33 @@
+-- التراجع عن الهجرة الأولى: حذف كل الكائنات التي أنشأتها بعكس ترتيب الإنشاء
+-- (الهجرة التالية تُهندس بنفس الأداة، وهذا التراجع يعيد القاعدة إلى ما قبل المخطط كله)
+DROP TABLE IF EXISTS audit_log CASCADE;
+DROP TABLE IF EXISTS email_log CASCADE;
+DROP TABLE IF EXISTS pipeline_events CASCADE;
+DROP TABLE IF EXISTS attempt_answers CASCADE;
+DROP TABLE IF EXISTS attempts CASCADE;
+DROP TABLE IF EXISTS test_links CASCADE;
+DROP TABLE IF EXISTS invitations CASCADE;
+DROP TABLE IF EXISTS candidates CASCADE;
+DROP TABLE IF EXISTS test_notification_mutes CASCADE;
+DROP TABLE IF EXISTS test_questions CASCADE;
+DROP TABLE IF EXISTS tests CASCADE;
+DROP TABLE IF EXISTS company_questions CASCADE;
+DROP TABLE IF EXISTS bank_questions CASCADE;
+DROP TABLE IF EXISTS files CASCADE;
+DROP TABLE IF EXISTS staff_users CASCADE;
+DROP TABLE IF EXISTS companies CASCADE;
+DROP FUNCTION IF EXISTS set_updated_at();
+DROP TYPE IF EXISTS audit_actor_type;
+DROP TYPE IF EXISTS email_status;
+DROP TYPE IF EXISTS file_kind;
+DROP TYPE IF EXISTS pipeline_stage;
+DROP TYPE IF EXISTS speciality;
+DROP TYPE IF EXISTS question_section;
+DROP TYPE IF EXISTS question_type;
+DROP TYPE IF EXISTS invitation_status;
+DROP TYPE IF EXISTS closure_type;
+DROP TYPE IF EXISTS attempt_status;
+DROP TYPE IF EXISTS test_status;
+DROP TYPE IF EXISTS staff_status;
+DROP TYPE IF EXISTS staff_role;
+DROP TYPE IF EXISTS company_status;

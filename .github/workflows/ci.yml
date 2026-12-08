@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: qiyas
+          POSTGRES_PASSWORD: qiyas
+          POSTGRES_DB: qiyas
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qiyas"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://qiyas:qiyas@localhost:5432/qiyas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm check:i18n
+      - run: pnpm migrate up
+      - run: pnpm check:schema
+      - run: pnpm test
+      - run: pnpm --filter @qiyas/web build
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm --filter @qiyas/e2e exec playwright install --with-deps chromium
+      - run: pnpm --filter @qiyas/e2e test

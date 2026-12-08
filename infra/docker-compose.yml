@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: qiyas
+      POSTGRES_PASSWORD: qiyas
+      POSTGRES_DB: qiyas
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qiyas -d qiyas"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    environment:
+      DATABASE_URL: postgres://qiyas:qiyas@db:5432/qiyas
+      PORT: "8080"
+      EMAIL_PROVIDER: console
+    command: sh -c "pnpm migrate up && pnpm --filter @qiyas/api start"
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    environment:
+      DATABASE_URL: postgres://qiyas:qiyas@db:5432/qiyas
+      WORKER_INTERVAL_MS: "5000"
+      EMAIL_PROVIDER: console
+    command: pnpm --filter @qiyas/api start:worker
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: nginx:alpine
+    volumes:
+      - ../apps/web/dist:/usr/share/nginx/html:ro
+      - ./web.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

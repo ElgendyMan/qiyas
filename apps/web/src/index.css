@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* العربية أولًا: خط النظام العربي، والاتجاه يُدار من i18n على عنصر html */
+:root {
+  font-family: "Segoe UI", "Noto Sans Arabic", "Helvetica Neue", Arial, sans-serif;
+}

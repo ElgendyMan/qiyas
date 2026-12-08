@@ -1,0 +1,31 @@
+{
+  "name": "qiyas",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "docker compose -f infra/docker-compose.yml up --build",
+    "dev:api": "pnpm --filter @qiyas/api dev",
+    "dev:web": "pnpm --filter @qiyas/web dev",
+    "dev:worker": "pnpm --filter @qiyas/api start:worker",
+    "migrate": "node-pg-migrate --migrations-dir packages/db/migrations",
+    "migrate:up": "pnpm migrate up",
+    "typecheck": "tsc --noEmit -p packages/contracts && tsc --noEmit -p packages/core && tsc --noEmit -p packages/db && tsc --noEmit -p apps/api && tsc --noEmit -p apps/web",
+    "test": "vitest run",
+    "check:i18n": "node tools/check-i18n.mjs",
+    "check:schema": "node tools/check-schema.mjs",
+    "check": "pnpm typecheck && pnpm check:i18n && pnpm test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "node-pg-migrate": "^7.9.0",
+    "pg": "^8.13.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0",
+    "jsdom": "^26.0.0",
+    "@playwright/test": "^1.50.0"
+  }
+}

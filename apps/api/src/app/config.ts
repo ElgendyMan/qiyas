@@ -1,0 +1,29 @@
+/** إعداد التطبيق من متغيرات البيئة؛ كل قيمة لها افتراض واحد معروف حتى تعمل نسخة المطور بأقل إعداد. */
+export interface AppConfig {
+  host: string;
+  port: number;
+  /** رابط القاعدة؛ إن غاب يعمل الخادم في وضع بلا قاعدة (الجاهزية تعيد 503). */
+  databaseUrl: string | undefined;
+  logLevel: string;
+  rateLimit: { max: number; timeWindowMs: number };
+  workerIntervalMs: number;
+  /** console: يسجل الرسالة مقنَّعة ويحسبها مرسلة (بيئة التطوير). none: لا يعالج الطابور. */
+  emailProvider: "console" | "none";
+}
+
+function int(value: string | undefined, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  return {
+    host: env.HOST ?? "0.0.0.0",
+    port: int(env.PORT, 8080),
+    databaseUrl: env.DATABASE_URL,
+    logLevel: env.LOG_LEVEL ?? "info",
+    rateLimit: { max: int(env.RATE_LIMIT_MAX, 30), timeWindowMs: int(env.RATE_LIMIT_WINDOW_MS, 60_000) },
+    workerIntervalMs: int(env.WORKER_INTERVAL_MS, 5_000),
+    emailProvider: env.EMAIL_PROVIDER === "none" ? "none" : "console",
+  };
+}

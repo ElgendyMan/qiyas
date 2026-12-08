@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@qiyas/contracts": ["../../packages/contracts/src/index.ts"],
+      "@qiyas/core": ["../../packages/core/src/index.ts"],
+      "@qiyas/db": ["../../packages/db/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}
