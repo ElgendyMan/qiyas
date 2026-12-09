@@ -2,6 +2,7 @@ import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import type pino from "pino";
+import AjvCompiler, { type Options as AjvOptions, type RouteDefinition, type ValidatorFactory } from "@fastify/ajv-compiler";
 import { ERROR_CODES, errorBody, type ApiErrorBody, type ErrorCode } from "@qiyas/contracts";
 import { readConfig, type AppConfig } from "./config.js";
 import { buildLogger } from "./logger.js";
@@ -11,6 +12,8 @@ import { healthRoutes } from "./routes/health.js";
 import { DomainError } from "../shared/domain-error.js";
 import { authRoutes } from "../modules/auth/auth.routes.js";
 import { companyRoutes } from "../modules/companies/company.routes.js";
+import { questionRoutes } from "../modules/questions/questions.routes.js";
+import { testRoutes } from "../modules/tests/tests.routes.js";
 
 export interface AppOptions {
   /** يتجاوز قيم البيئة (للاختبارات). */
@@ -28,6 +31,30 @@ class RateLimitedError extends Error {
     this.body = body;
   }
 }
+
+/** مسار مثيل JSON إلى اسم حقل بنقاط، بصيغة أسماء أخطاء الحقول الدلالية: /questions/0/points → questions.0.points */
+function fieldPath(instancePath: string | undefined): string {
+  if (!instancePath) return "";
+  return instancePath
+    .split("/")
+    .slice(1)
+    .map((part) => part.replaceAll("~1", "/").replaceAll("~0", "~"))
+    .join(".");
+}
+
+/**
+ * مترجم التحقق: أجزاء HTTP النصية (query/params) على سلوك Fastify الافتراضي بتحويل القيم إلى الأنواع،
+ * أما جسد JSON فيُفحص كما أُرسل بلا تحويل — فالقيمة المنطقية false لا تتحول إلى النص "false" داخل اتحاد
+ * (نص|منطقي) كما يفعل خيار coerceTypes الافتراضي (US-C4)، وكل قيمة بنوع خاطئ خطأ صريح لا قيمة مُحوَّلة بصمت.
+ */
+const validatorCompiler: ValidatorFactory = (externalSchemas, options) => {
+  const pool = AjvCompiler();
+  const coercing = pool(externalSchemas, options);
+  // الجسد بخيارات الخادم نفسها (القيم الافتراضية وغيرها) بلا تحويل الأنواع؛ ولا يُستخدم نمط JTD في هذا المشروع
+  const strictOptions = { customOptions: { ...(options?.customOptions as AjvOptions | undefined), coerceTypes: false } };
+  const strict = pool(externalSchemas, strictOptions);
+  return (route: RouteDefinition) => (route.httpPart === "body" ? strict : coercing)(route);
+};
 
 /** رمز الخطأ الموحد من حالة HTTP: كل مسار يعيد الصيغة نفسها بالعربية والإنجليزية (المواصفات 6.1). */
 function codeFor(statusCode: number): ErrorCode {
@@ -54,7 +81,11 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   const config: AppConfig = { ...readConfig(), ...options.config };
   const logger = options.logger ?? buildLogger(config.logLevel);
   // واجهتا pino وFastifyBaseLogger تختلفان في التفاصيل بين الإصدارات فيُمرَّر logger بوصفه واجهة fastify
-  const app = Fastify({ loggerInstance: logger as unknown as FastifyBaseLogger, bodyLimit: 1024 * 256 });
+  const app = Fastify({
+    loggerInstance: logger as unknown as FastifyBaseLogger,
+    bodyLimit: 1024 * 256,
+    schemaController: { compilersFactory: { buildValidator: validatorCompiler } },
+  });
 
   await app.register(helmet, { contentSecurityPolicy: false });
 
@@ -84,11 +115,14 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return;
     }
     const statusCode = typeof error.statusCode === "number" && error.statusCode >= 400 && error.statusCode < 600 ? error.statusCode : 500;
+    // أسماء الحقول بلا تكرار: اتحاد anyOf في المخطط يبلّغ عن الفرع نفسه أكثر من مرة
     const details = Array.isArray(error.validation)
-      ? { fields: error.validation.map((v) => v.instancePath || String(v.params?.missingProperty ?? "")) }
+      ? { fields: [...new Set(error.validation.map((v) => fieldPath(v.instancePath) || String(v.params?.missingProperty ?? "")))] }
       : undefined;
+    // أخطاء العميل (مخطط أو جسد غير صالح) تحذير بلا أثر المكدس؛ أخطاء الخادم تُسجَّل كاملة مع المكدس.
     // السجل يقبل رسالة الخطأ كما هي؛ مسلّس pino (err) هو الذي يقنّع البريدات قبل الكتابة
-    request.log.error({ err: error, statusCode }, "request failed");
+    if (statusCode < 500) request.log.warn({ reason: error.message, statusCode }, "request rejected");
+    else request.log.error({ err: error, statusCode }, "request failed");
     reply.status(statusCode).send(errorBody(codeFor(statusCode), details));
   });
 
@@ -102,6 +136,9 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   await app.register(healthRoutes);
   await app.register(authRoutes, { prefix: "/api/auth", webBaseUrl: config.webBaseUrl, cookieSecure: config.cookieSecure });
   await app.register(companyRoutes, { prefix: "/api", storageDir: config.storageDir, webBaseUrl: config.webBaseUrl });
+  // المعلم الثاني: بنك الأسئلة والاختبارات — مسارات /api/bank-questions و/api/company-questions و/api/job-templates و/api/tests
+  await app.register(questionRoutes, { prefix: "/api" });
+  await app.register(testRoutes, { prefix: "/api" });
 
   return app;
 }

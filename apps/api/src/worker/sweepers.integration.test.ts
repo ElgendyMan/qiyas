@@ -74,6 +74,17 @@ describe.skipIf(!url)("العامل الخلفي على قاعدة حقيقية"
   });
 
   it("يعالج طابور البريد: المرسل ينجح والفاشل يعود بتراجع ثم يفشل نهائيًا", async () => {
+    // إفراغ الطابور أولًا: الدفعة عشرة صفوف فقط، ورسائل تسجيل الشركات في ملفات اختبار أخرى تبقى مستحقة
+    // فتحجب صفوف هذا الاختبار عن الدفعة الأولى — وكأن العامل سبق فسحٍ أقدم منها (تسليم مرة واحدة على الأقل)
+    await pool.query("UPDATE email_log SET next_attempt_at = now() WHERE status = 'queued'");
+    for (let guard = 0; guard < 1000; guard += 1) {
+      const drained = await processEmailQueue(pool, async () => {});
+      if (drained.processed === 0) break;
+      expect(drained.failed).toBe(0);
+    }
+    const backlog = await pool.query("SELECT count(*)::int AS n FROM email_log WHERE status = 'queued'");
+    expect(backlog.rows[0].n).toBe(0);
+
     const ok = (await pool.query(
       "INSERT INTO email_log (company_id, to_email, template) VALUES ($1, $2, 'invitation') RETURNING id",
       [ctx.company, "ok@m0.test"],
@@ -86,7 +97,8 @@ describe.skipIf(!url)("العامل الخلفي على قاعدة حقيقية"
     const result = await processEmailQueue(pool, async (row) => {
       if (row.to_email === "bad@m0.test") throw new Error("smtp 504");
     });
-    expect(result.sent).toBeGreaterThanOrEqual(1); // الدفعة قد تضم رسائل اختبارات أخرى بالطابور
+    // الطابور خالٍ سوى صفَّي هذا الاختبار، فتُعالَج الدفعة كلها: صف يُرسل وصف يُعاد بتراجع ولا يُعدّ فاشلًا نهائيًا بعد
+    expect(result).toEqual({ processed: 2, sent: 1, failed: 0 });
 
     const okRow = (await pool.query("SELECT status, attempt_count FROM email_log WHERE id = $1", [ok])).rows[0];
     expect(okRow.status).toBe("sent");

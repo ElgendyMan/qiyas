@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import { bankQuestionId, testPace } from "@qiyas/core";
+import { isUuid } from "@qiyas/core";
+import { JOB_TEMPLATE_IDS, QUESTION_SECTIONS, SPECIALITIES } from "@qiyas/contracts";
+import { BANK_QUESTIONS, bankIntegrityErrors, BANK_BY_KEY, jobTemplateSummaries, JOB_TEMPLATES } from "./index.js";
+
+/** التوزيع المخطط لكل تخصص: تقني 20، منطق 12، لغة 9، سلوك 9. */
+const SECTION_PLAN: Record<string, number> = { technical: 20, logical: 12, language: 9, behavioral: 9 };
+/** الأنواع: اختيار 25، صواب/خطأ 10، سيناريو 8، مقال 7. */
+const TYPE_PLAN: Record<string, number> = { multiple_choice: 25, true_false: 10, work_scenario: 8, short_essay: 7 };
+
+/** حروف فارسية/عرضية لا تصلح في نص عربي معياري (كاف ونبرة ويه الفارسية وأشكال العرض). */
+const FOREIGN = /[\u06A9\u06CC\u06C1\u06D2\u200C\u200F\u200E]|[\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+function count<T>(items: T[], pick: (item: T) => string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const item of items) out[pick(item)] = (out[pick(item)] ?? 0) + 1;
+  return out;
+}
+
+describe("بنك الأسئلة", () => {
+  it("سليم: 150 سؤالًا، 50 لكل تخصص، بمعرفات ثابتة فريدة", () => {
+    expect(bankIntegrityErrors()).toEqual([]);
+    expect(BANK_QUESTIONS).toHaveLength(150);
+    for (const speciality of SPECIALITIES) {
+      expect(BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality)).toHaveLength(50);
+    }
+    expect(new Set(BANK_QUESTIONS.map((item) => item.id)).size).toBe(150);
+    expect(new Set(BANK_QUESTIONS.map((item) => item.key)).size).toBe(150);
+  });
+
+  it("كل سؤال ثنائي اللغة ومكتوب بعربية معيارية", () => {
+    for (const item of BANK_QUESTIONS) {
+      expect(item.shape.title_ar).toBeTruthy();
+      expect(item.shape.title_en).toBeTruthy();
+      const texts = [item.shape.title_ar, item.shape.title_en];
+      for (const option of item.shape.options ?? []) texts.push(option.text_ar ?? "", option.text_en ?? "");
+      for (const text of texts) expect(text, `${item.key}: ${text}`).not.toMatch(FOREIGN);
+    }
+  });
+
+  it("معرفات UUIDv5 ثابتة: إعادة الحساب تعطي المعرف نفسه", () => {
+    const sample = BANK_QUESTIONS[0];
+    expect(sample.id).toBe(bankQuestionId(sample.key));
+    expect(sample.id[14]).toBe("5");
+    expect(sample.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(isUuid(sample.id)).toBe(true);
+  });
+
+  it.each(SPECIALITIES)("%s: التوزيع المخطط على الأقسام والأنواع", (speciality) => {
+    const items = BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality);
+    for (const section of QUESTION_SECTIONS) {
+      expect(count(items, (item) => item.shape.section)[section], section).toBe(SECTION_PLAN[section]);
+    }
+    for (const [type, planned] of Object.entries(TYPE_PLAN)) {
+      expect(count(items, (item) => item.shape.type)[type], type).toBe(planned);
+    }
+    for (const item of items) expect(item.shape.difficulty).toBeGreaterThanOrEqual(1);
+    for (const item of items) expect(item.shape.difficulty).toBeLessThanOrEqual(3);
+  });
+
+  it("الإجابة الصحيحة موزّعة على أكثر من موضع ولا تفضّل حرفًا واحدًا", () => {
+    for (const speciality of SPECIALITIES) {
+      const correct = BANK_QUESTIONS.filter(
+        (item) => item.shape.speciality === speciality && typeof item.shape.correct_answer === "string",
+      ).map((item) => item.shape.correct_answer as string);
+      const distinct = new Set(correct);
+      expect(distinct.size).toBeGreaterThanOrEqual(3);
+      // لا موضع يتجاوز 60% من الإجابات (توزيع متوازن)
+      for (const letter of distinct) {
+        expect(correct.filter((item) => item === letter).length / correct.length).toBeLessThan(0.6);
+      }
+    }
+  });
+
+  it("الأسئلة المقالية بلا إجابة صحيحة، وصح/خطأ بإجابة منطقية", () => {
+    for (const item of BANK_QUESTIONS) {
+      if (item.shape.type === "short_essay") {
+        expect(item.shape.options).toBeNull();
+        expect(item.shape.correct_answer).toBeNull();
+      }
+      if (item.shape.type === "true_false") {
+        expect(item.shape.options).toBeNull();
+        expect(typeof item.shape.correct_answer).toBe("boolean");
+      }
+      if (item.shape.type === "multiple_choice" || item.shape.type === "work_scenario") {
+        expect(item.shape.options!.length).toBeGreaterThanOrEqual(2);
+        expect(item.shape.options!.length).toBeLessThanOrEqual(5);
+        expect(item.shape.options!.map((option) => option.id)).toContain(item.shape.correct_answer);
+      }
+    }
+  });
+});
+
+describe("قوالب الوظائف", () => {
+  it("ثلاثة قوالب: 20 سؤالًا و30 نقطة لكل منها، وكل مرجع موجود", () => {
+    expect(JOB_TEMPLATES.map((item) => item.id)).toEqual([...JOB_TEMPLATE_IDS]);
+    for (const tpl of JOB_TEMPLATES) {
+      expect(tpl.questions).toHaveLength(20);
+      for (const item of tpl.questions) {
+        expect(BANK_BY_KEY.get(item.key)?.shape.speciality, item.key).toBe(tpl.speciality);
+      }
+    }
+  });
+
+  it("الملخص يعرض الوصف والمدة وعدد الأسئلة وتوزيع الأقسام وإجمالي النقاط", () => {
+    const summaries = jobTemplateSummaries();
+    expect(summaries).toHaveLength(3);
+    for (const summary of summaries) {
+      expect(summary.question_count).toBe(20);
+      expect(summary.total_points).toBe(30);
+      expect(summary.sections.reduce((sum, item) => sum + item.count, 0)).toBe(20);
+      expect(summary.description_ar).toBeTruthy();
+      expect(summary.description_en).toBeTruthy();
+      expect(summary.sections.find((item) => item.section === "technical")?.count).toBe(8);
+      expect(summary.sections.find((item) => item.section === "logical")?.count).toBe(4);
+      expect(summary.sections.find((item) => item.section === "language")?.count).toBe(3);
+      expect(summary.sections.find((item) => item.section === "behavioral")?.count).toBe(5);
+    }
+  });
+
+  it("قواعد القالب داخل حدود US-C7 ولا تُطلق تحذير الوتيرة", () => {
+    for (const tpl of JOB_TEMPLATES) {
+      expect(tpl.duration_min).toBeGreaterThanOrEqual(5);
+      expect(tpl.duration_min).toBeLessThanOrEqual(180);
+      expect(tpl.pass_threshold_pct).toBeGreaterThanOrEqual(1);
+      expect(tpl.attempts_allowed).toBeGreaterThanOrEqual(1);
+      const pace = testPace(tpl.duration_min, tpl.questions.length);
+      expect(pace.seconds_per_question).toBe(105);
+      expect(pace.too_fast).toBe(false);
+    }
+  });
+});

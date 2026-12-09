@@ -6,5 +6,5 @@
       "@qiyas/contracts": ["../contracts/src/index.ts"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "test"]
 }

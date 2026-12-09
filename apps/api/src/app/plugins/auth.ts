@@ -85,10 +85,10 @@ export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = fp(async (app: 
   });
 }, { name: "qiyas-auth" });
 
-/** صلاحية الدور — تستخدم بعد authenticate. */
-export function requireRole(role: "owner" | "hr") {
+/** صلاحية الدور — تستخدم بعد authenticate. تُعطى أدوار مسموحة واحدًا أو أكثر (المعلم الثاني: المالك أو مسؤول الموارد). */
+export function requireRole(...roles: Array<"owner" | "hr">) {
   return async (request: FastifyRequest) => {
-    if (request.authUser?.role !== role) throw new DomainError(ERROR_CODES.FORBIDDEN);
+    if (!request.authUser || !roles.includes(request.authUser.role)) throw new DomainError(ERROR_CODES.FORBIDDEN);
   };
 }
 

@@ -38,6 +38,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm check:i18n
       - run: pnpm migrate up
+      - run: pnpm seed:bank
       - run: pnpm check:schema
       - run: pnpm test
       - run: pnpm --filter @qiyas/web build

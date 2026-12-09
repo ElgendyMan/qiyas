@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** توجيه هاش خفيف يكفي المعلم الأول؛ يُستبدل بموجه كامل مع نمو الصفحات. */
+/** توجيه هاش خفيف: مسار بلا معاملات (المعلم الأول) أو مسار بمعاملات مثل /tests/:id. */
 export interface Route {
   path: string;
   query: URLSearchParams;
@@ -23,4 +23,26 @@ export function useHashRoute(defaultPath = "/login"): Route {
 
 export function navigate(path: string): void {
   window.location.hash = path;
+}
+
+/** يحدّث الهاش بلا حدث hashchange (بلا إعادة تركيب الصفحة): للفلاتر ورقم الصفحة حتى تبقى في الرابط. */
+export function replaceHash(path: string): void {
+  window.history.replaceState(null, "", `#${path}`);
+}
+
+/** مطابقة مسار بنمط فيه معاملات (/tests/:id)؛ يعيد المعاملات أو null. */
+export function matchPath(pattern: string, path: string): Record<string, string> | null {
+  const patternParts = pattern.split("/");
+  const pathParts = path.split("/");
+  if (patternParts.length !== pathParts.length) return null;
+  const params: Record<string, string> = {};
+  for (const [index, part] of patternParts.entries()) {
+    if (part.startsWith(":")) {
+      if (!pathParts[index]) return null;
+      params[part.slice(1)] = decodeURIComponent(pathParts[index]);
+    } else if (part !== pathParts[index]) {
+      return null;
+    }
+  }
+  return params;
 }

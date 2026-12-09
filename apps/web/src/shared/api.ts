@@ -1,4 +1,24 @@
-import type { AcceptInviteResponse, CompanySettings, InviteMemberResponse, LoginResponse, MeResponse, RegisterResponse, TeamMember, UpdateCompanyRequest } from "@qiyas/contracts";
+import type {
+  AcceptInviteResponse,
+  CompanySettings,
+  CreateTestRequest,
+  InviteMemberResponse,
+  JobTemplateSummary,
+  LoginResponse,
+  MeResponse,
+  QuestionListQuery,
+  QuestionListResponse,
+  QuestionShape,
+  QuestionView,
+  RegisterResponse,
+  TeamMember,
+  TestDetail,
+  TestListQuery,
+  TestListResponse,
+  UpdateCompanyRequest,
+  UpdateTestRequest,
+} from "@qiyas/contracts";
+import { toQuery } from "./query.js";
 
 export interface ApiErrorShape {
   code: string;
@@ -49,4 +69,27 @@ export const companyApi = {
   members: () => api<TeamMember[]>("/companies/me/users"),
   invite: (json: { email: string; name?: string }) => api<InviteMemberResponse>("/companies/me/users", { json }),
   setMemberStatus: (id: string, status: "active" | "disabled") => api<TeamMember>(`/users/${id}`, { method: "PATCH", json: { status } }),
+};
+
+const LIST_PATH = { bank: "/bank-questions", company: "/company-questions" } as const;
+
+/** بنك الأسئلة (للقراءة) وأسئلة الشركة (US-C3 وUS-C4) — صفحات من 20 مع الفلاتر والبحث في الاستعلام. */
+export const questionApi = {
+  list: (source: keyof typeof LIST_PATH, query: QuestionListQuery) => api<QuestionListResponse>(`${LIST_PATH[source]}?${toQuery(query)}`),
+  get: (id: string) => api<QuestionView>(`/company-questions/${id}`),
+  create: (json: QuestionShape) => api<QuestionView>("/company-questions", { json }),
+  update: (id: string, json: QuestionShape) => api<QuestionView>(`/company-questions/${id}`, { method: "PATCH", json }),
+  remove: (id: string) => api<void>(`/company-questions/${id}`, { method: "DELETE" }),
+};
+
+/** قوالب الوظائف والاختبارات (US-C5 إلى US-C8)؛ الأرقام والقيم المنطقية تُرسل كما هي والخادم يفحص أنواعها. */
+export const testApi = {
+  templates: () => api<JobTemplateSummary[]>("/job-templates"),
+  list: (query: TestListQuery) => api<TestListResponse>(`/tests?${toQuery(query)}`),
+  get: (id: string) => api<TestDetail>(`/tests/${id}`),
+  create: (json: CreateTestRequest) => api<TestDetail>("/tests", { json }),
+  update: (id: string, json: UpdateTestRequest) => api<TestDetail>(`/tests/${id}`, { method: "PATCH", json }),
+  publish: (id: string) => api<TestDetail>(`/tests/${id}/publish`, { method: "POST", json: {} }),
+  archive: (id: string) => api<TestDetail>(`/tests/${id}/archive`, { method: "POST", json: {} }),
+  copy: (id: string) => api<TestDetail>(`/tests/${id}/copy`, { method: "POST", json: {} }),
 };

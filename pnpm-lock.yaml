@@ -35,6 +35,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@fastify/ajv-compiler':
+        specifier: ^4.0.9
+        version: 4.0.9
       '@fastify/cookie':
         specifier: ^11.1.5
         version: 11.1.5
@@ -50,6 +53,9 @@ importers:
       '@noble/hashes':
         specifier: ^1.8.2
         version: 1.8.2
+      '@qiyas/bank':
+        specifier: workspace:*
+        version: link:../../packages/bank
       '@qiyas/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -81,6 +87,9 @@ importers:
       '@qiyas/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@qiyas/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -112,6 +121,15 @@ importers:
       '@playwright/test':
         specifier: ^1.50.0
         version: 1.65.2
+
+  packages/bank:
+    dependencies:
+      '@qiyas/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@qiyas/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/contracts: {}
 

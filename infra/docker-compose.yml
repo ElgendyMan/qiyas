@@ -26,7 +26,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-qiyas-dev-secret-change-me}
       STORAGE_DIR: /app/storage
       WEB_BASE_URL: http://localhost:5173
-    command: sh -c "pnpm migrate up && pnpm --filter @qiyas/api start"
+    command: sh -c "pnpm migrate up && pnpm seed:bank && pnpm --filter @qiyas/api start"
     ports:
       - "8080:8080"
     volumes:

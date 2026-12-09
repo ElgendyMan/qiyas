@@ -13,6 +13,12 @@
     "paths": {
       "@qiyas/contracts": [
         "../../packages/contracts/src/index.ts"
+      ],
+      "@qiyas/core/questions": [
+        "../../packages/core/src/questions.ts"
+      ],
+      "@qiyas/core/tests": [
+        "../../packages/core/src/tests.ts"
       ]
     }
   },
