@@ -6,7 +6,17 @@ import { ERROR_CODES, errorBody, type ApiErrorBody, type ErrorCode } from "@qiya
 import { readConfig, type AppConfig } from "./config.js";
 import { buildLogger } from "./logger.js";
 import { dbPlugin } from "./plugins/db.js";
+import { authPlugin } from "./plugins/auth.js";
 import { healthRoutes } from "./routes/health.js";
+import { DomainError } from "../shared/domain-error.js";
+import { authRoutes } from "../modules/auth/auth.routes.js";
+import { companyRoutes } from "../modules/companies/company.routes.js";
+
+export interface AppOptions {
+  /** يتجاوز قيم البيئة (للاختبارات). */
+  config?: Partial<AppConfig>;
+  logger?: pino.Logger;
+}
 
 /** خطأ تجاوز حد المعدل: يحمل الحالة والجسد الموحد ويُرمى فيصل إلى معالج الأخطاء نفسه. */
 class RateLimitedError extends Error {
@@ -19,16 +29,12 @@ class RateLimitedError extends Error {
   }
 }
 
-export interface AppOptions {
-  /** يتجاوز قيم البيئة (للاختبارات). */
-  config?: Partial<AppConfig>;
-  logger?: pino.Logger;
-}
-
 /** رمز الخطأ الموحد من حالة HTTP: كل مسار يعيد الصيغة نفسها بالعربية والإنجليزية (المواصفات 6.1). */
 function codeFor(statusCode: number): ErrorCode {
   switch (statusCode) {
     case 400:
+    case 413:
+    case 415:
       return ERROR_CODES.VALIDATION;
     case 401:
       return ERROR_CODES.UNAUTHORIZED;
@@ -61,7 +67,17 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       new RateLimitedError(errorBody(ERROR_CODES.RATE_LIMITED, { retryAfterSec: Math.ceil(Number(context.ttl) / 1000) })),
   });
 
+  // رفع الشعار بجسد خام (US-C18): png أو svg فقط، وحد المسار ميجابايت واحد
+  for (const mime of ["image/png", "image/svg+xml"]) {
+    app.addContentTypeParser(mime, { parseAs: "buffer" }, (_request, body, done) => done(null, body));
+  }
+
   app.setErrorHandler((error: Error & { statusCode?: number; validation?: Array<{ instancePath?: string; params?: { missingProperty?: string } }> }, request, reply) => {
+    if (error instanceof DomainError) {
+      request.log.warn({ code: error.code, statusCode: error.statusCode }, "domain error");
+      reply.status(error.statusCode).send(error.body);
+      return;
+    }
     if (error instanceof RateLimitedError) {
       request.log.warn({ statusCode: 429 }, "rate limit exceeded");
       reply.status(429).send(error.body);
@@ -82,7 +98,10 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   });
 
   await app.register(dbPlugin, { url: config.databaseUrl });
+  await app.register(authPlugin, { jwtSecret: config.jwtSecret, cookieSecure: config.cookieSecure });
   await app.register(healthRoutes);
+  await app.register(authRoutes, { prefix: "/api/auth", webBaseUrl: config.webBaseUrl, cookieSecure: config.cookieSecure });
+  await app.register(companyRoutes, { prefix: "/api", storageDir: config.storageDir, webBaseUrl: config.webBaseUrl });
 
   return app;
 }

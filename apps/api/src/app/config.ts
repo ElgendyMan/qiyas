@@ -9,6 +9,14 @@ export interface AppConfig {
   workerIntervalMs: number;
   /** console: يسجل الرسالة مقنَّعة ويحسبها مرسلة (بيئة التطوير). none: لا يعالج الطابور. */
   emailProvider: "console" | "none";
+  /** سر توقيع الجلسات — إلزامي في الإنتاج، وقيمة تطوير معروفة خارجه. */
+  jwtSecret: string;
+  /** كوكي الجلسة Secure في الإنتاج فقط (خلف HTTPS). */
+  cookieSecure: boolean;
+  /** مجلد التخزين المحلي للملفات (الإنتاج: تخزين كائنات متوافق مع S3). */
+  storageDir: string;
+  /** الأساس الذي تُبنى عليه روابط البريد (الدعوات والاستعادة). */
+  webBaseUrl: string;
 }
 
 function int(value: string | undefined, fallback: number): number {
@@ -17,6 +25,9 @@ function int(value: string | undefined, fallback: number): number {
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  if (env.NODE_ENV === "production" && !env.JWT_SECRET) {
+    throw new Error("JWT_SECRET إلزامي في الإنتاج");
+  }
   return {
     host: env.HOST ?? "0.0.0.0",
     port: int(env.PORT, 8080),
@@ -25,5 +36,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     rateLimit: { max: int(env.RATE_LIMIT_MAX, 30), timeWindowMs: int(env.RATE_LIMIT_WINDOW_MS, 60_000) },
     workerIntervalMs: int(env.WORKER_INTERVAL_MS, 5_000),
     emailProvider: env.EMAIL_PROVIDER === "none" ? "none" : "console",
+    jwtSecret: env.JWT_SECRET ?? "dev-insecure-secret-change-me",
+    cookieSecure: env.NODE_ENV === "production" || env.COOKIE_SECURE === "true",
+    storageDir: env.STORAGE_DIR ?? "./storage",
+    webBaseUrl: env.WEB_BASE_URL ?? "http://localhost:5173",
   };
 }

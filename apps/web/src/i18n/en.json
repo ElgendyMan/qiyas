@@ -2,10 +2,17 @@
   "app": {
     "name": "Qiyas",
     "tagline": "Hiring assessments platform",
-    "confidential": "Confidential — internal use"
+    "confidential": "Confidential — internal use",
+    "logout": "Sign out",
+    "team": "Team",
+    "settings": "Settings",
+    "welcome": "Welcome {name}"
   },
   "lang": {
     "switch": "العربية"
+  },
+  "common": {
+    "loading": "Loading…"
   },
   "login": {
     "title": "Sign in",
@@ -14,6 +21,68 @@
     "emailPlaceholder": "name@company.com",
     "password": "Password",
     "submit": "Sign in",
-    "m0Note": "Backend wiring lands in milestone M1; this is the shell."
+    "forgot": "Forgot password?",
+    "register": "Register your company"
+  },
+  "register": {
+    "title": "Create your company account",
+    "subtitle": "One minute, then a quick manual review",
+    "companyName": "Company name",
+    "passwordHint": "At least 8 characters",
+    "confirm": "Confirm password",
+    "mismatch": "Passwords do not match.",
+    "submit": "Create account",
+    "doneTitle": "We got your request",
+    "doneBody": "Your company is under manual review; we will activate it shortly and email you.",
+    "backToLogin": "Back to sign in"
+  },
+  "forgot": {
+    "title": "Reset your password",
+    "submit": "Email me a reset link",
+    "sent": "If the email is registered, a reset link valid for 60 minutes is on its way."
+  },
+  "reset": {
+    "title": "New password",
+    "newPassword": "New password",
+    "submit": "Set password",
+    "done": "Password set; sign in with it now.",
+    "missingToken": "Missing token; open the full link from your email."
+  },
+  "accept": {
+    "title": "Finish joining your team",
+    "name": "Display name",
+    "submit": "Create password",
+    "done": "Your account is ready; sign in now."
+  },
+  "waiting": {
+    "title": "Your company is under review",
+    "body": "\"{company}\" is pending activation — a manual review completed within one business day.",
+    "note": "Until activation: no test creation and no invitations. You can sign out and come back."
+  },
+  "team": {
+    "inviteTitle": "Invite a team member",
+    "inviteSubmit": "Send invite",
+    "invited": "Invite sent; valid for seven days until {date}.",
+    "name": "Name",
+    "role": "Role",
+    "roleOwner": "Owner",
+    "roleHr": "HR",
+    "status": "Status",
+    "status_invited": "Invited",
+    "status_active": "Active",
+    "status_disabled": "Disabled",
+    "disable": "Disable",
+    "enable": "Re-enable",
+    "confirmDisable": "Disable \"{name}\"? They are blocked immediately and all their history stays.",
+    "confirmEnable": "Re-enable \"{name}\"?"
+  },
+  "settings": {
+    "title": "Company settings",
+    "locale": "Default invite language",
+    "replyDays": "Reply promise (days)",
+    "logo": "Logo (PNG or SVG up to 1MB)",
+    "save": "Save",
+    "saved": "Settings saved.",
+    "logoInvalid": "Logo must be PNG or SVG, at most 1MB."
   }
 }

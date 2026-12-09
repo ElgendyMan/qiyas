@@ -86,7 +86,7 @@ describe.skipIf(!url)("العامل الخلفي على قاعدة حقيقية"
     const result = await processEmailQueue(pool, async (row) => {
       if (row.to_email === "bad@m0.test") throw new Error("smtp 504");
     });
-    expect(result.sent).toBe(1);
+    expect(result.sent).toBeGreaterThanOrEqual(1); // الدفعة قد تضم رسائل اختبارات أخرى بالطابور
 
     const okRow = (await pool.query("SELECT status, attempt_count FROM email_log WHERE id = $1", [ok])).rows[0];
     expect(okRow.status).toBe("sent");

@@ -20,7 +20,7 @@ function lookup(dict: unknown, path: string): string {
 export interface I18nValue {
   lang: Lang;
   dir: "rtl" | "ltr";
-  t: (path: string) => string;
+  t: (path: string, params?: Record<string, string | number>) => string;
   switchTo: (lang: Lang) => void;
 }
 
@@ -43,7 +43,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const value = useMemo<I18nValue>(() => ({
     lang,
     dir: DIRS[lang],
-    t: (path: string) => lookup(DICTS[lang], path),
+    t: (path: string, params?: Record<string, string | number>) => {
+      const raw = lookup(DICTS[lang], path);
+      if (!params) return raw;
+      return Object.entries(params).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), raw);
+    },
     switchTo: setLang,
   }), [lang]);
 

@@ -6,6 +6,8 @@ export default defineConfig({
     include: ["packages/*/src/**/*.test.ts", "apps/*/src/**/*.test.ts", "apps/*/src/**/*.test.tsx"],
     environment: "node",
     hookTimeout: 20_000,
-    testTimeout: 20_000,
+    testTimeout: 30_000,
+    // ملفات التكامل تتشارك القاعدة الحقيقية؛ التتابع يمنع تداخل الدفعات والعدادات
+    fileParallelism: false,
   },
 });

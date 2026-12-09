@@ -4,7 +4,12 @@ export const ERROR_CODES = {
   UNAUTHORIZED: "UNAUTHORIZED",
   FORBIDDEN: "FORBIDDEN",
   NOT_FOUND: "NOT_FOUND",
+  INVALID_CREDENTIALS: "INVALID_CREDENTIALS",
+  EMAIL_TAKEN: "EMAIL_TAKEN",
+  LINK_EXPIRED: "LINK_EXPIRED",
   RATE_LIMITED: "RATE_LIMITED",
+  LOGIN_DELAYED: "LOGIN_DELAYED",
+  ACCOUNT_DISABLED: "ACCOUNT_DISABLED",
   SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
   INTERNAL: "INTERNAL",
 } as const;
@@ -38,9 +43,29 @@ export const ERROR_MESSAGES: Record<ErrorCode, { ar: string; en: string }> = {
     ar: "المسار غير موجود.",
     en: "The requested path does not exist.",
   },
+  INVALID_CREDENTIALS: {
+    ar: "بيانات الدخول غير صحيحة.",
+    en: "Invalid email or password.",
+  },
+  EMAIL_TAKEN: {
+    ar: "هذا البريد مسجل بالفعل.",
+    en: "This email is already registered.",
+  },
+  LINK_EXPIRED: {
+    ar: "الرابط منتهٍ أو مستخدم من قبل؛ اطلب رابطًا جديدًا.",
+    en: "This link is expired or already used; request a new one.",
+  },
   RATE_LIMITED: {
     ar: "تجاوزت الحد المسموح من الطلبات؛ حاول بعد قليل.",
     en: "You have exceeded the allowed request rate; try again shortly.",
+  },
+  LOGIN_DELAYED: {
+    ar: "محاولات دخول كثيرة؛ انتظر قليلًا قبل المحاولة مجددًا.",
+    en: "Too many sign-in attempts; wait a moment before trying again.",
+  },
+  ACCOUNT_DISABLED: {
+    ar: "حسابك معطل؛ تواصل مع مسؤول الفريق.",
+    en: "Your account is disabled; contact your team admin.",
   },
   SERVICE_UNAVAILABLE: {
     ar: "الخدمة غير متاحة الآن.",
@@ -50,6 +75,22 @@ export const ERROR_MESSAGES: Record<ErrorCode, { ar: string; en: string }> = {
     ar: "حدث خطأ غير متوقع؛ جرّب مرة أخرى.",
     en: "An unexpected error occurred; please try again.",
   },
+};
+
+/** حالة HTTP الموافقة لكل كود — مرجع واحد للمسارات ومعالج الأخطاء. */
+export const ERROR_STATUS: Record<ErrorCode, number> = {
+  VALIDATION: 400,
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  INVALID_CREDENTIALS: 401,
+  EMAIL_TAKEN: 409,
+  LINK_EXPIRED: 410,
+  RATE_LIMITED: 429,
+  LOGIN_DELAYED: 429,
+  ACCOUNT_DISABLED: 403,
+  SERVICE_UNAVAILABLE: 503,
+  INTERNAL: 500,
 };
 
 export function errorBody(code: ErrorCode, details?: unknown): ApiErrorBody {

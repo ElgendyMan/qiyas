@@ -23,6 +23,8 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://qiyas:qiyas@localhost:5432/qiyas
+      JWT_SECRET: ci-test-secret
+      STORAGE_DIR: /tmp/qiyas-storage
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

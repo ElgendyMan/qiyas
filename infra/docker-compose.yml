@@ -23,9 +23,14 @@ services:
       DATABASE_URL: postgres://qiyas:qiyas@db:5432/qiyas
       PORT: "8080"
       EMAIL_PROVIDER: console
+      JWT_SECRET: ${JWT_SECRET:-qiyas-dev-secret-change-me}
+      STORAGE_DIR: /app/storage
+      WEB_BASE_URL: http://localhost:5173
     command: sh -c "pnpm migrate up && pnpm --filter @qiyas/api start"
     ports:
       - "8080:8080"
+    volumes:
+      - storage:/app/storage
     depends_on:
       db:
         condition: service_healthy
@@ -55,3 +60,4 @@ services:
 
 volumes:
   pgdata:
+  storage:
