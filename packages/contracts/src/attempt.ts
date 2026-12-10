@@ -65,6 +65,8 @@ export type EntryClosedReason = (typeof ENTRY_CLOSED_REASONS)[number];
 /** تفاصيل رفض الدخول: ما تحتاجه الرسالة المهذبة لتوجيه المتقدم إلى التواصل مع الشركة (بلا أكواد تقنية). */
 export interface EntryClosedDetails {
   reason: EntryClosedReason;
+  /** باب الدخول الذي أُغلق؛ فالرابط العام قد يكون خلفه متقدم له محاولة جارية بدأها منه فيستكملها ببريده. */
+  via: "invitation" | "public_link";
   company_name: string;
   job_title: string;
   logo_url: string | null;

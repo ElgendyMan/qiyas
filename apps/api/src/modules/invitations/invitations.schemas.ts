@@ -38,10 +38,4 @@ export const invitationPreviewSchema = {
   },
 };
 
-export const resendInvitationSchema = {
-  body: {
-    type: "object",
-    additionalProperties: false,
-    properties: { locale: LOCALE },
-  },
-};
+// جسم إعادة الإرسال الفردي كله اختياري (لغة الرسالة المعادة): يُفحص في المسار يدًا ليقبل طلبًا بلا جسم.

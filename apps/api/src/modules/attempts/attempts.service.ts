@@ -4,7 +4,8 @@
  * - الباب المغلق أمامه برسالة مهذبة (انتهاء/استنفاد/إيقاف) تحمل اسم الشركة ووظيفتها — بلا أكواد تقنية.
  * - البدء معاملة واحدة: الموافقة الإلزامية، وسقف المحاولات، وزيادة عداد الرابط، والترتيب العشوائي المحفوظ،
  *   والوقت من ساعة الخادم (started_at وexpires_at تُحسبان في القاعدة).
- * - المحاولة الجارة تُستكمل (رمز جديد، لا محاولة جديدة ولا استهلاك للرابط) بلغتها التي بدأت بها.
+ * - المحاولة الجارة تُستكمل (رمز جديد، لا محاولة جديدة ولا استهلاك للرابط) بلغتها التي بدأت بها؛
+ *   ومن بدأ من رابط مغلق (إيقاف أو انتهاء أو استنفاد) يستكمل محاولته الجارية ببريده ولا يبدأ أخرى.
  */
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import {
@@ -54,12 +55,14 @@ interface Entry {
   test: QueryResultRow;
   invitation: QueryResultRow | null;
   link: QueryResultRow | null;
+  /** سبب إغلاق الرابط العام، إن كان مغلقًا ودخل منه صاحب محاولة جارية؛ وإلا null. */
+  closed: EntryClosedReason | null;
 }
 
 /** الرسالة المهذبة: السبب وما يوجه المتقدم إلى التواصل مع الشركة (اسمها ووظيفتها وشعارها). */
-function closed(reason: EntryClosedReason, company: CompanyContext, test: QueryResultRow): DomainError {
+function closed(reason: EntryClosedReason, company: CompanyContext, test: QueryResultRow, via: Entry["via"]): DomainError {
   const code = reason === "paused" ? ERROR_CODES.LINK_PAUSED : reason === "exhausted" ? ERROR_CODES.LINK_EXHAUSTED : ERROR_CODES.LINK_EXPIRED;
-  const details: EntryClosedDetails = { reason, company_name: company.name, job_title: jobTitleOf(test).ar, logo_url: company.logoUrl };
+  const details: EntryClosedDetails = { reason, via, company_name: company.name, job_title: jobTitleOf(test).ar, logo_url: company.logoUrl };
   return new DomainError(code, details);
 }
 
@@ -96,8 +99,9 @@ async function runningAttempt(db: Db, companyId: string, candidateId: string, te
 /**
  * يقرأ سياق الدخول من الرمز (دعوة أو رابط عام) ويطبق قواعد الباب المفتوح؛ الرمز المجهول = 404.
  * مع القفل يبقى صف الدعوة/الرابط مقفولًا حتى نهاية المعاملة فيتسلسل الدخول من الباب نفسه.
+ * `resumer`: بريد من يدخل من رابط مغلق — فالإغلاق يمنع المحاولات الجديدة لا استكمال جارية بدأها من الرابط نفسه.
  */
-async function loadEntry(db: Db, token: string, lock: boolean): Promise<Entry> {
+async function loadEntry(db: Db, token: string, lock: boolean, resumer: string | null = null): Promise<Entry> {
   if (!TOKEN_PATTERN.test(token)) throw new DomainError(ERROR_CODES.NOT_FOUND);
   const hash = hashToken(token);
   const invitation = (
@@ -113,13 +117,13 @@ async function loadEntry(db: Db, token: string, lock: boolean): Promise<Entry> {
     const test = await testOf(db, invitation.company_id, invitation.test_id);
     const company = companyContext(invitation);
     // الأرشفة توقف الدعوات (البند 14)
-    if (test.status !== "published") throw closed("test_unavailable", company, test);
+    if (test.status !== "published") throw closed("test_unavailable", company, test, "invitation");
     if (invitation.status === "expired" || invitation.time_over) {
       // محاولة جارية لم يحن انتهاؤها تبقى قابلة للاستكمال من الرابط نفسه ولو انتهت صلاحية الدعوة بعد بدئها
       const resumable = invitation.status !== "expired" && Boolean(await runningAttempt(db, invitation.company_id, invitation.candidate_id, invitation.test_id));
-      if (!resumable) throw closed("expired", company, test);
+      if (!resumable) throw closed("expired", company, test, "invitation");
     }
-    return { via: "invitation", companyId: invitation.company_id, company, test, invitation, link: null };
+    return { via: "invitation", companyId: invitation.company_id, company, test, invitation, link: null, closed: null };
   }
   const link = (
     await db.query(
@@ -133,12 +137,25 @@ async function loadEntry(db: Db, token: string, lock: boolean): Promise<Entry> {
   if (!link) throw new DomainError(ERROR_CODES.NOT_FOUND);
   const test = await testOf(db, link.company_id, link.test_id);
   const company = companyContext(link);
-  if (test.status !== "published") throw closed("test_unavailable", company, test);
-  // القاعدة 8: إيقاف، أو انتهاء تاريخ، أو استنفاد سقف
-  if (link.is_paused) throw closed("paused", company, test);
-  if (link.time_over) throw closed("expired", company, test);
-  if (Number(link.uses_count) >= Number(link.max_uses)) throw closed("exhausted", company, test);
-  return { via: "public_link", companyId: link.company_id, company, test, invitation: null, link };
+  if (test.status !== "published") throw closed("test_unavailable", company, test, "public_link");
+  // القاعدة 8: إيقاف، أو انتهاء تاريخ، أو استنفاد سقف — يمنع الدخول الجديد، ويبقى استكمال محاولة جارية بدأت من هذا الرابط
+  const reason: EntryClosedReason | null = link.is_paused ? "paused" : link.time_over ? "expired" : Number(link.uses_count) >= Number(link.max_uses) ? "exhausted" : null;
+  if (reason && !(await resumableFromLink(db, link, resumer))) throw closed(reason, company, test, "public_link");
+  return { via: "public_link", companyId: link.company_id, company, test, invitation: null, link, closed: reason };
+}
+
+/** هل لبريدٍ محاولة جارية لم يحن انتهاؤها بدأها من هذا الرابط نفسه؟ (جائز استكمالها والرابط مغلق). */
+async function resumableFromLink(db: Db, link: QueryResultRow, email: string | null): Promise<boolean> {
+  if (!email || !isEmail(email)) return false;
+  const found = (
+    await db.query(
+      `SELECT 1 FROM attempts a JOIN candidates c ON c.company_id = a.company_id AND c.id = a.candidate_id
+        WHERE a.company_id = $1 AND a.test_id = $2 AND a.test_link_id = $3 AND lower(c.email) = $4
+          AND a.status = 'in_progress' AND a.expires_at > now()`,
+      [link.company_id, link.test_id, link.id, email],
+    )
+  ).rowCount;
+  return Number(found) > 0;
 }
 
 const trialQuestion = (): ApplyIntro["trial_question"] => ({ ...TRIAL_QUESTION, options: TRIAL_QUESTION.options.map((option) => ({ ...option })) });
@@ -218,7 +235,8 @@ export async function applyIntro(pool: Pool, token: string): Promise<ApplyIntro>
 
 /** خطوة التعرف (US-R1: لا تسجيل): الاسم والبريد؛ ولا يُحفظ شيء قبل الموافقة والبدء. */
 export async function applyIdentity(pool: Pool, token: string, body: ApplyIdentityRequest): Promise<ApplyIdentity> {
-  const entry = await loadEntry(pool, token, false);
+  // بريد الداخل يُمرَّر مسبقًا: صاحب محاولة جارة من رابط مغلق يستكملها من خطوة التعرف نفسها
+  const entry = await loadEntry(pool, token, false, normalizeEmail(body.candidate_email ?? ""));
   const email = normalizeEmail(body.candidate_email ?? "");
   const typedName = (body.candidate_name ?? "").trim();
   if (typedName.length > 120) {
@@ -261,7 +279,7 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
   const viaInvitation = invitationToken !== null;
   return inTransaction(pool, async (client) => {
     // قفل صف الدعوة/الرابط يسلسل الدخول من الباب نفسه حتى نهاية المعاملة
-    const entry = await loadEntry(client, (viaInvitation ? invitationToken : linkToken)!, true);
+    const entry = await loadEntry(client, (viaInvitation ? invitationToken : linkToken)!, true, viaInvitation ? null : normalizeEmail(String(body.candidate_email ?? "")));
     const { test } = entry;
     const locale = body.locale;
     const questionCount = Number((await client.query("SELECT count(*)::int AS n FROM test_questions WHERE test_id = $1", [test.id])).rows[0].n);
@@ -310,6 +328,8 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
     }
 
     const resumable = await runningAttempt(client, entry.companyId, candidateId, test.id);
+    // من دخل من رابط مغلق فلا طريق له إلا استكمال جاريه؛ وما عداه يعود إلى الرسالة المهذبة
+    if (!resumable && entry.closed) throw closed(entry.closed, entry.company, test, entry.via);
     if (resumable) {
       // استكمال بمتقدّم جارٍ: لا محاولة جديدة ولا استهلاك للاستخدام؛ الرمز القديم يبطل
       const attemptToken = generateToken();
@@ -339,7 +359,7 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
     if (entry.via === "public_link") {
       // استخدام جديد للرابط تحت قفله؛ الرفض بتراجع المعاملة لا يستهلك شيئًا
       const consumed = await client.query("UPDATE test_links SET uses_count = uses_count + 1 WHERE id = $1 AND uses_count < max_uses RETURNING uses_count", [entry.link!.id]);
-      if (!consumed.rowCount) throw closed("exhausted", entry.company, test);
+      if (!consumed.rowCount) throw closed("exhausted", entry.company, test, "public_link");
     }
 
     // الترتيب يُحفظ في المحاولة فيبقى نفسه عند الاستكمال

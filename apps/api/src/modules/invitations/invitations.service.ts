@@ -43,11 +43,14 @@ function emailPayload(input: {
   locale: Locale;
   candidateName: string;
 }): InvitationEmailPayload {
-  const job = jobTitleOf(input.test).ar;
+  // اسم الوظيفة وعنوان الاختبار بلغة الرسالة، واللغة الأخرى احتياط
+  const job = jobTitleOf(input.test);
+  const jobTitle = input.locale === "en" ? job.en ?? job.ar : job.ar;
+  const testTitle = (input.locale === "en" ? input.test.title_en ?? input.test.title_ar : input.test.title_ar ?? input.test.title_en) ?? jobTitle;
   return {
     company_name: input.company.name,
-    job_title: job,
-    test_title: input.test.title_ar ?? input.test.title_en ?? job,
+    job_title: jobTitle,
+    test_title: testTitle,
     duration_min: Number(input.test.duration_min),
     question_count: input.questionCount,
     attempts_allowed: Number(input.test.attempts_allowed),
@@ -182,9 +185,10 @@ export async function sendInvitations(
           candidateName: names.get(email) ?? nameFromEmail(email),
         }),
       }));
+      // «to» كلمة محجوزة في SQL فيُقتبس اسم عمودها في قائمة تعريف الأعمدة
       await client.query(
         `INSERT INTO email_log (company_id, to_email, template, payload)
-         SELECT $1, e.to, 'invitation', e.payload FROM jsonb_to_recordset($2::jsonb) AS e(to text, payload jsonb)`,
+         SELECT $1, e."to", 'invitation', e.payload FROM jsonb_to_recordset($2::jsonb) AS e("to" text, payload jsonb)`,
         [actor.companyId, JSON.stringify(queued)],
       );
     }

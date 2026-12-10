@@ -10,8 +10,9 @@ import type {
   SendInvitationsResponse,
 } from "@qiyas/contracts";
 import { requireActiveCompany, requireRole } from "../../app/plugins/auth.js";
+import { fieldError } from "../../shared/field-error.js";
 import type { Actor } from "../tests/tests.service.js";
-import { invitationPreviewSchema, listInvitationsSchema, resendInvitationSchema, sendInvitationsSchema } from "./invitations.schemas.js";
+import { invitationPreviewSchema, listInvitationsSchema, sendInvitationsSchema } from "./invitations.schemas.js";
 import { invitationPreview, listInvitations, resendInvitation, sendInvitations } from "./invitations.service.js";
 
 export interface SharingPluginOptions {
@@ -43,7 +44,16 @@ export const invitationRoutes: FastifyPluginAsync<SharingPluginOptions> = async 
     invitationPreview(app.pgPool!, request.authUser!.companyId, id(request), (request.query as { locale?: "ar" | "en" }).locale, options.webBaseUrl),
   );
 
-  app.post("/invitations/:id/resend", { preHandler: MEMBER(), schema: resendInvitationSchema }, async (request): Promise<ResendInvitationResponse> =>
-    resendInvitation(app.pgPool!, actor(request), id(request), (request.body as ResendInvitationRequest | undefined)?.locale, options.webBaseUrl),
-  );
+  // إعادة الإرسال الفردي: الجسم كله اختياري (لغة الرسالة المعادة)، فيُفحص يدًا ليقبل طلبًا بلا جسم
+  app.post("/invitations/:id/resend", { preHandler: MEMBER() }, async (request) => {
+    const raw = request.body as unknown;
+    if (raw !== undefined && (typeof raw !== "object" || raw === null || Array.isArray(raw))) {
+      throw fieldError([{ field: "locale", message_ar: "اختر لغة الرسالة: العربية أو الإنجليزية.", message_en: "Choose the email language: Arabic or English." }]);
+    }
+    const locale = (raw as ResendInvitationRequest | undefined)?.locale;
+    if (locale !== undefined && locale !== "ar" && locale !== "en") {
+      throw fieldError([{ field: "locale", message_ar: "اختر لغة الرسالة: العربية أو الإنجليزية.", message_en: "Choose the email language: Arabic or English." }]);
+    }
+    return resendInvitation(app.pgPool!, actor(request), id(request), locale, options.webBaseUrl);
+  });
 };
