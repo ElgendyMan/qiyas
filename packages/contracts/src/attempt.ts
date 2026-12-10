@@ -1,0 +1,122 @@
+/** دخول المتقدم وبدء المحاولة (US-R1 إلى US-R3 والقواعد 1 و7 و9): صفحة التعريف، الموافقة، السؤال التجريبي، حالة المحاولة. */
+import type { QuestionOption, QuestionType } from "./questions.js";
+
+export const ATTEMPT_STATUSES = ["in_progress", "submitted", "expired", "graded"] as const;
+export type AttemptStatusName = (typeof ATTEMPT_STATUSES)[number];
+
+/** إشارات الجلسة التي يقبلها مسار التسجيل (US-R7) — تجمع من بدء الأسئلة الحقيقية لا التجريبية (القاعدة 7). */
+export const ATTEMPT_EVENT_TYPES = ["tab_switch", "fullscreen_exit"] as const;
+export type AttemptEventTypeName = (typeof ATTEMPT_EVENT_TYPES)[number];
+
+/**
+ * السؤال التجريبي (US-R3): سؤال ثابت باختيار متعدد يوضح الأزرار والتنقل، بلا درجة ولا تسجيل في إشارات الجلسة.
+ * correct_option_id للمعرفة بعد الإجابة فقط — لا يُحتسب في أي درجة.
+ */
+export const TRIAL_QUESTION = {
+  id: "trial",
+  title_ar: "سؤال تجريبي بلا درجة: ما عاصمة المملكة العربية السعودية؟",
+  title_en: "Trial question, not scored: what is the capital of Saudi Arabia?",
+  options: [
+    { id: "a", text_ar: "جدة", text_en: "Jeddah" },
+    { id: "b", text_ar: "الرياض", text_en: "Riyadh" },
+    { id: "c", text_ar: "الدمام", text_en: "Dammam" },
+  ] as const,
+  correct_option_id: "b",
+} as const;
+
+export interface ApplyIntro {
+  via: "invitation" | "public_link";
+  company: { name: string; logo_url: string | null };
+  job_title: string;
+  job_title_en: string | null;
+  test: {
+    title_ar: string | null;
+    title_en: string | null;
+    duration_min: number;
+    questions_count: number;
+    attempts_allowed: number;
+    shuffle: boolean;
+  };
+  /** لغة الدعوة أو الافتراضية للشركة مع الرابط العام — تبدأ بها الصفحة ويغيرها المبدّل الظاهر. */
+  locale: "ar" | "en";
+  /** مع الدعوة: بيانات المتقدم المعروفة؛ ومع الرابط العام null إلى أن يدخلها المتقدم. */
+  candidate: { name: string; email: string } | null;
+  attempts: { used: number; allowed: number; remaining: number };
+  /** محاولة جارة لم يحن انتهاؤها: زر البدء يستأنفها ولا ينشئ محاولة جديدة. */
+  in_progress: boolean;
+  /** أول مرة يتقدم فيها لهذه الشركة: يُعرض له السؤال التجريبي. */
+  trial_needed: boolean;
+  reply_promise_days: number;
+  /** نص الموافقة باللغتين؛ يُعرض بلغة الصفحة ويُحفظ بلغة المحاولة. */
+  consent: { ar: string; en: string };
+  trial_question: {
+    id: string;
+    title_ar: string;
+    title_en: string;
+    options: QuestionOption[];
+    correct_option_id: string;
+  };
+}
+
+export interface StartAttemptRequest {
+  /** رمز الدعوة أو رمز الرابط العام — أحدهما فقط بالضبط. */
+  invitation_token?: string | null;
+  public_link_token?: string | null;
+  /** إلزاميان مع الرابط العام؛ ومع الدعوة يُتجاهلان لصالح بياناتها، ويُرفض الطلب إن لم يطابقاها. */
+  candidate_name?: string | null;
+  candidate_email?: string | null;
+  consent: boolean;
+  /** لغة المحاولة تثبت عند البدء ولا تتغير بعدها (القاعدة 9). */
+  locale: "ar" | "en";
+}
+
+export interface AttemptTestInfo {
+  title_ar: string | null;
+  title_en: string | null;
+  duration_sec: number;
+  questions_count: number;
+}
+
+/** الاستجابة 201 عند إنشاء محاولة، و200 عند استئناف محاولة جارة بنفس ترتيبها ووقتها (رمز جديد). */
+export interface StartAttemptResponse {
+  attempt_token: string;
+  test: AttemptTestInfo;
+  server_time: string;
+  expires_at: string;
+  attempt_no: number;
+  locale: "ar" | "en";
+  resumed: boolean;
+}
+
+/** سؤال كما يراه المتقدم: النص والخيارات بلا الإجابة الصحيحة ولا وسم الناقص (القاعدة 9). */
+export interface AttemptQuestion {
+  id: string;
+  position: number;
+  type: QuestionType;
+  title_ar: string | null;
+  title_en: string | null;
+  options: QuestionOption[] | null;
+  max_answer_chars: number | null;
+  points: number;
+}
+
+export interface AttemptState {
+  status: AttemptStatusName;
+  test: AttemptTestInfo;
+  attempt_no: number;
+  locale: "ar" | "en";
+  /** نص الموافقة كما قُبلت وقت البدء — متاح لإعادة قراءته قبل التسليم (US-R2). */
+  consent_text: string;
+  started_at: string;
+  server_time: string;
+  expires_at: string;
+  submitted_at: string | null;
+  /** بترتيب المحاولة المحفوظ. */
+  questions: AttemptQuestion[];
+}
+
+export interface AttemptEventResponse {
+  recorded: true;
+  /** توقيت الخادم (ISO) لتسجيل الإشارة. */
+  at: string;
+}

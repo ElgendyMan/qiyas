@@ -17,6 +17,15 @@ export const ERROR_CODES = {
   TEST_FROZEN: "TEST_FROZEN",
   TEST_LOCKED: "TEST_LOCKED",
   TEST_STATE_INVALID: "TEST_STATE_INVALID",
+  // المعلم الثالث: الدعوات والروابط ودخول المتقدم
+  BATCH_TOO_LARGE: "BATCH_TOO_LARGE",
+  INVITATION_LOCKED: "INVITATION_LOCKED",
+  LINK_EXHAUSTED: "LINK_EXHAUSTED",
+  LINK_PAUSED: "LINK_PAUSED",
+  CONSENT_REQUIRED: "CONSENT_REQUIRED",
+  ATTEMPTS_EXCEEDED: "ATTEMPTS_EXCEEDED",
+  ATTEMPT_EXPIRED: "ATTEMPT_EXPIRED",
+  ATTEMPT_CLOSED: "ATTEMPT_CLOSED",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
@@ -96,6 +105,38 @@ export const ERROR_MESSAGES: Record<ErrorCode, { ar: string; en: string }> = {
     ar: "حالة الاختبار لا تسمح بهذه العملية.",
     en: "The test status does not allow this action.",
   },
+  BATCH_TOO_LARGE: {
+    ar: "حد الدفعة 200 بريد؛ قسّم قائمتك إلى دفعات أصغر ثم أرسلها واحدة تلو الأخرى.",
+    en: "A batch is limited to 200 emails; split your list into smaller batches and send them one after another.",
+  },
+  INVITATION_LOCKED: {
+    ar: "هذا المتقدم بدأ الاختبار أو أنهاه؛ لا تُعاد دعوته.",
+    en: "This candidate has started or finished the test; their invitation cannot be re-sent.",
+  },
+  LINK_EXHAUSTED: {
+    ar: "بلغ هذا الرابط الحد الأقصى لعدد الاستخدامات؛ تواصل مع الشركة المرسلة لطلب رابط جديد.",
+    en: "This link reached its maximum number of uses; contact the company that sent it for a new link.",
+  },
+  LINK_PAUSED: {
+    ar: "أوقفت الشركة هذا الرابط مؤقتًا؛ تواصل معها إن كنت ترى أن ذلك غير صحيح.",
+    en: "The company has paused this link; contact them if you believe this is a mistake.",
+  },
+  CONSENT_REQUIRED: {
+    ar: "لا يبدأ الاختبار قبل الموافقة على ما يُسجَّل أثناء الجلسة.",
+    en: "The test cannot start before agreeing to what is recorded during the session.",
+  },
+  ATTEMPTS_EXCEEDED: {
+    ar: "استنفدت المحاولات المسموحة لهذا الاختبار؛ لا يمكن بدء محاولة جديدة.",
+    en: "You have used all the attempts allowed for this test; a new attempt cannot be started.",
+  },
+  ATTEMPT_EXPIRED: {
+    ar: "انتهت مهلة هذه المحاولة وأُغلقت تلقائيًا بما أُجيب عليه.",
+    en: "This attempt's time has ended and it was closed automatically with what was answered.",
+  },
+  ATTEMPT_CLOSED: {
+    ar: "هذه المحاولة مغلقة؛ لا تُقبل عليها إشارات جديدة.",
+    en: "This attempt is closed; new signals are not accepted on it.",
+  },
 };
 
 /** حالة HTTP الموافقة لكل كود — مرجع واحد للمسارات ومعالج الأخطاء. */
@@ -116,6 +157,15 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   TEST_FROZEN: 409,
   TEST_LOCKED: 409,
   TEST_STATE_INVALID: 409,
+  BATCH_TOO_LARGE: 400,
+  INVITATION_LOCKED: 409,
+  LINK_EXHAUSTED: 409,
+  LINK_PAUSED: 409,
+  CONSENT_REQUIRED: 400,
+  // رمزا رفض المتقدم كما في المواصفات (6.3): 409 لاستنفاد المحاولات أو الرابط، و410 لما انتهى وقته
+  ATTEMPTS_EXCEEDED: 409,
+  ATTEMPT_EXPIRED: 410,
+  ATTEMPT_CLOSED: 409,
 };
 
 export function errorBody(code: ErrorCode, details?: unknown): ApiErrorBody {

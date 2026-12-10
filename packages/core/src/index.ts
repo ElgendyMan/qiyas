@@ -5,3 +5,6 @@ export * from "./tenant.js";
 export * from "./ids.js";
 export * from "./questions.js";
 export * from "./tests.js";
+export * from "./links.js";
+export * from "./consent.js";
+export * from "./shuffle.js";
