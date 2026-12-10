@@ -42,7 +42,7 @@ export const companyRoutes: FastifyPluginAsync<CompanyRoutesOptions> = async (ap
     return { logo_url: `/api/companies/${settings.slug}/logo` };
   });
 
-  // عام: الشعار يظهر لصفحة تعريف المتقدم (US-R1، المعلم الرابع) وللمعاينة في الإعدادات
+  // عام: الشعار يظهر لصفحة تعريف المتقدم (US-R1، المعلم الثالث) وللمعاينة في الإعدادات
   app.get("/companies/:slug/logo", async (request, reply) => {
     const { slug } = request.params as { slug: string };
     const company = (await app.pgPool!.query("SELECT logo_file_id FROM companies WHERE slug = $1", [slug])).rows[0];

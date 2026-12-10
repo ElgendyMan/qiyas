@@ -4,7 +4,12 @@ import { ERROR_STATUS, errorBody, type ApiErrorBody, type ErrorCode } from "@qiy
 export class DomainError extends Error {
   readonly details?: unknown;
 
-  constructor(readonly code: ErrorCode, details?: unknown) {
+  constructor(
+    readonly code: ErrorCode,
+    details?: unknown,
+    /** نص خاص بالمسار حين يختلف معنى الكود باختلاف بابه (رابط منتهٍ أمام المتقدم ≠ رابط استعادة كلمة مرور). */
+    private readonly messages?: { ar: string; en: string },
+  ) {
     super(code);
     this.name = "DomainError";
     this.details = details;
@@ -15,6 +20,14 @@ export class DomainError extends Error {
   }
 
   get body(): ApiErrorBody {
-    return errorBody(this.code, this.details);
+    if (!this.messages) return errorBody(this.code, this.details);
+    return {
+      error: {
+        code: this.code,
+        message_ar: this.messages.ar,
+        message_en: this.messages.en,
+        ...(this.details !== undefined ? { details: this.details } : {}),
+      },
+    };
   }
 }

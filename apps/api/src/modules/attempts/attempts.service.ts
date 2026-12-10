@@ -59,11 +59,17 @@ interface Entry {
   closed: EntryClosedReason | null;
 }
 
-/** الرسالة المهذبة: السبب وما يوجه المتقدم إلى التواصل مع الشركة (اسمها ووظيفتها وشعارها). */
+/** نصوص الباب المغلق حين يختلف معنى الكود باختلاف الباب: رابط منتهٍ أو اختبار مُوقف أمام المتقدم. */
+const CLOSED_MESSAGES: Partial<Record<EntryClosedReason, { ar: string; en: string }>> = {
+  expired: { ar: "انتهت صلاحية هذا الرابط؛ تواصل مع الشركة المرسلة لطلب رابط جديد.", en: "This link has expired; contact the company that sent it to request a new one." },
+  test_unavailable: { ar: "هذا الاختبار لم يعد متاحًا؛ تواصل مع الشركة المرسلة.", en: "This assessment is no longer available; contact the company that sent it." },
+};
+
+/** الرسالة المهذبة: السبب وما يوجه المتقدم إلى التواصل مع الشركة (اسمها ووظيفتها وشعارها) — بلا أكواد تقنية في النص. */
 function closed(reason: EntryClosedReason, company: CompanyContext, test: QueryResultRow, via: Entry["via"]): DomainError {
   const code = reason === "paused" ? ERROR_CODES.LINK_PAUSED : reason === "exhausted" ? ERROR_CODES.LINK_EXHAUSTED : ERROR_CODES.LINK_EXPIRED;
   const details: EntryClosedDetails = { reason, via, company_name: company.name, job_title: jobTitleOf(test).ar, logo_url: company.logoUrl };
-  return new DomainError(code, details);
+  return new DomainError(code, details, CLOSED_MESSAGES[reason]);
 }
 
 function companyContext(row: QueryResultRow): CompanyContext {
