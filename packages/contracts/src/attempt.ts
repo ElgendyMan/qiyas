@@ -58,6 +58,32 @@ export interface ApplyIntro {
   };
 }
 
+/** سبب إغلاق الباب أمام المتقدم — الرسالة المهذبة في الواجهة تصوغه بلا أكواد تقنية (US-R1 والقاعدة 8). */
+export const ENTRY_CLOSED_REASONS = ["expired", "exhausted", "paused", "test_unavailable"] as const;
+export type EntryClosedReason = (typeof ENTRY_CLOSED_REASONS)[number];
+
+/** تفاصيل رفض الدخول: ما تحتاجه الرسالة المهذبة لتوجيه المتقدم إلى التواصل مع الشركة (بلا أكواد تقنية). */
+export interface EntryClosedDetails {
+  reason: EntryClosedReason;
+  company_name: string;
+  job_title: string;
+  logo_url: string | null;
+}
+
+/** خطوة التعرف لمن دخل من رابط عام (لا تسجيل ولا كلمة مرور): الاسم والبريد فقط، ولا يُحفظ شيء قبل البدء. */
+export interface ApplyIdentityRequest {
+  candidate_name: string | null;
+  candidate_email: string;
+}
+
+/** ما يعرفه المتقدم قبل الموافقة: عدادات محاولاته ومحاولة جارة والسؤال التجريبي. */
+export interface ApplyIdentity {
+  candidate: { name: string; email: string };
+  attempts: { used: number; allowed: number; remaining: number };
+  in_progress: boolean;
+  trial_needed: boolean;
+}
+
 export interface StartAttemptRequest {
   /** رمز الدعوة أو رمز الرابط العام — أحدهما فقط بالضبط. */
   invitation_token?: string | null;

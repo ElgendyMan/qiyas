@@ -7,8 +7,10 @@ export interface AppConfig {
   logLevel: string;
   rateLimit: { max: number; timeWindowMs: number };
   workerIntervalMs: number;
-  /** console: يسجل الرسالة مقنَّعة ويحسبها مرسلة (بيئة التطوير). none: لا يعالج الطابور. */
-  emailProvider: "console" | "none";
+  /** console: يسجل الرسالة مقنَّعة ويحسبها مرسلة (بيئة التطوير). file: يكتب كل رسالة ملف JSON كامل النص (لفحص التسليم آليًا). none: لا يعالج الطابور. */
+  emailProvider: "console" | "file" | "none";
+  /** مجلد رسائل مزود file — ملف JSON واحد لكل رسالة (المستلم والموضوع والنص ووقت الإرسال). */
+  emailOutboxDir: string;
   /** سر توقيع الجلسات — إلزامي في الإنتاج، وقيمة تطوير معروفة خارجه. */
   jwtSecret: string;
   /** كوكي الجلسة Secure في الإنتاج فقط (خلف HTTPS). */
@@ -35,7 +37,8 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     logLevel: env.LOG_LEVEL ?? "info",
     rateLimit: { max: int(env.RATE_LIMIT_MAX, 30), timeWindowMs: int(env.RATE_LIMIT_WINDOW_MS, 60_000) },
     workerIntervalMs: int(env.WORKER_INTERVAL_MS, 5_000),
-    emailProvider: env.EMAIL_PROVIDER === "none" ? "none" : "console",
+    emailProvider: env.EMAIL_PROVIDER === "none" ? "none" : env.EMAIL_PROVIDER === "file" ? "file" : "console",
+    emailOutboxDir: env.EMAIL_OUTBOX_DIR ?? "./outbox",
     jwtSecret: env.JWT_SECRET ?? "dev-insecure-secret-change-me",
     cookieSecure: env.NODE_ENV === "production" || env.COOKIE_SECURE === "true",
     storageDir: env.STORAGE_DIR ?? "./storage",

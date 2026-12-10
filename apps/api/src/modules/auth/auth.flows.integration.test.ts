@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { activateCompany } from "../companies/company.service.js";
 import { createApp } from "../../app/createApp.js";
 import { jar } from "../../testing/jar.js";
+import { hashParam } from "../../testing/links.js";
 
 /** حلقة الهوية كاملة على قاعدة حقيقية بعد الهجرة (تعمل عند تحديد DATABASE_URL كما في خط التكامل). */
 const url = process.env.DATABASE_URL;
@@ -114,7 +115,7 @@ describe.skipIf(!url)("حلقة الهوية: تسجيل وتفعيل ودخول
     expect((invite.json().expires_at)).toBeTruthy();
 
     const link = (await pool().query("SELECT payload->>'link' AS link FROM email_log WHERE template = 'staff-invite' ORDER BY created_at DESC LIMIT 1")).rows[0].link;
-    const token = new URL(link).searchParams.get("token")!;
+    const token = hashParam(link, "token")!;
 
     const accept = await app.inject({ method: "POST", url: "/api/auth/accept-invite", payload: { token, password: "hr-password-123", name: "زينة فريق" } });
     expect(accept.statusCode).toBe(200);
@@ -162,7 +163,7 @@ describe.skipIf(!url)("حلقة الهوية: تسجيل وتفعيل ودخول
     expect((await app.inject({ method: "POST", url: "/api/auth/forgot-password", payload: { email: `ghost-${stamp}@m1.test` } })).statusCode).toBe(200);
 
     const link = (await pool().query("SELECT payload->>'link' AS link FROM email_log WHERE template = 'password-reset' ORDER BY created_at DESC LIMIT 1")).rows[0].link;
-    const token = new URL(link).searchParams.get("token")!;
+    const token = hashParam(link, "token")!;
 
     const reset = await app.inject({ method: "POST", url: "/api/auth/reset-password", payload: { token, new_password: "new-password-999" } });
     expect(reset.statusCode).toBe(200);

@@ -11,6 +11,7 @@ import {
 } from "@qiyas/contracts";
 import { audit } from "../../shared/audit.js";
 import { DomainError } from "../../shared/domain-error.js";
+import { webUrl } from "@qiyas/core";
 import { createInviteToken, type AuthDeps } from "../auth/auth.service.js";
 
 /** إعدادات الشركة (US-C18): الاسم واللغة الافتراضية ووعد الرد والشعار. */
@@ -91,10 +92,12 @@ export async function listMembers(pool: Pool, companyId: string): Promise<TeamMe
 /** دعوة عضو برابط لمرة واحدة صالح 7 أيام (US-C17). */
 export async function inviteMember(deps: AuthDeps, input: { companyId: string; actorId: string; body: InviteMemberRequest }): Promise<InviteMemberResponse> {
   const email = input.body.email.trim().toLowerCase();
+  const company = (await deps.pool.query("SELECT name FROM companies WHERE id = $1", [input.companyId])).rows[0];
   const invite = await createInviteToken(deps, input.companyId, email, input.body.name);
+  // توجيه الواجهة بالهاش: الصفحة والرمز في جزء الرابط (webUrl) وإلا فتح الرابط صفحة الدخول بلا رمز
   await deps.pool.query(
     "INSERT INTO email_log (company_id, to_email, template, payload) VALUES ($1, $2, 'staff-invite', $3)",
-    [input.companyId, email, JSON.stringify({ link: `${deps.webBaseUrl}/accept-invite?token=${invite.token}` })],
+    [input.companyId, email, JSON.stringify({ company_name: company?.name ?? "", link: webUrl(deps.webBaseUrl, `/accept?token=${invite.token}`) })],
   );
   await audit(deps.pool, { companyId: input.companyId, actorType: "staff", actorId: input.actorId, action: "member.invite", entity: "staff_users", entityId: invite.memberId, meta: { role: "hr" } });
   return { member_id: invite.memberId, expires_at: invite.expiresAt.toISOString() };

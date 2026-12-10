@@ -80,6 +80,19 @@ export interface InvitationPreview {
   body: string;
 }
 
+/** إعادة الإرسال الفردي: لغة الرسالة المعادة اختيارية — وإلا تبقى لغة الدعوة. */
+export interface ResendInvitationRequest {
+  locale?: "ar" | "en";
+}
+
+export interface ResendInvitationResponse {
+  id: string;
+  status: "sent";
+  locale: "ar" | "en";
+  sent_at: string;
+  expires_at: string;
+}
+
 export interface CreateLinkRequest {
   max_uses: number;
   /** ISO 8601، في المستقبل — إلزامي (US-C10). */

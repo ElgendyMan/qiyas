@@ -11,7 +11,7 @@ import {
   type RegisterRequest,
   type RegisterResponse,
 } from "@qiyas/contracts";
-import { generateToken, hashToken } from "@qiyas/core";
+import { generateToken, hashToken, webUrl } from "@qiyas/core";
 import { audit } from "../../shared/audit.js";
 import { DomainError } from "../../shared/domain-error.js";
 import type { AuthUser, SessionPayload } from "../../app/plugins/auth.js";
@@ -57,7 +57,7 @@ export async function register(deps: AuthDeps, input: RegisterRequest): Promise<
     )).rows[0];
     await client.query(
       `INSERT INTO email_log (company_id, to_email, template, payload) VALUES ($1, $2, 'verify-email', $3)`,
-      [companyId, email, JSON.stringify({ company_name: companyName, link: `${deps.webBaseUrl}/login` })],
+      [companyId, email, JSON.stringify({ company_name: companyName, link: webUrl(deps.webBaseUrl, "/login") })],
     );
     await audit(client, { companyId, actorType: "staff", actorId: owner.id, action: "company.register", entity: "companies", entityId: companyId, meta: {} });
     await client.query("COMMIT");
@@ -138,7 +138,8 @@ export async function forgotPassword(deps: AuthDeps, input: ForgotPasswordReques
     );
     await deps.pool.query(
       "INSERT INTO email_log (company_id, to_email, template, payload) VALUES ($1, $2, 'password-reset', $3)",
-      [user.company_id, email, JSON.stringify({ link: `${deps.webBaseUrl}/reset-password?token=${token}` })],
+      // توجيه الواجهة بالهاش: الصفحة والرمز في جزء الرابط (webUrl) وإلا فتح الرابط صفحة الدخول بلا رمز
+      [user.company_id, email, JSON.stringify({ link: webUrl(deps.webBaseUrl, `/reset?token=${token}`) })],
     );
   }
   return { status: "ok" };

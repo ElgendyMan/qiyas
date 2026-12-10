@@ -14,6 +14,9 @@ import { authRoutes } from "../modules/auth/auth.routes.js";
 import { companyRoutes } from "../modules/companies/company.routes.js";
 import { questionRoutes } from "../modules/questions/questions.routes.js";
 import { testRoutes } from "../modules/tests/tests.routes.js";
+import { invitationRoutes } from "../modules/invitations/invitations.routes.js";
+import { linkRoutes } from "../modules/links/links.routes.js";
+import { attemptRoutes } from "../modules/attempts/attempts.routes.js";
 
 export interface AppOptions {
   /** يتجاوز قيم البيئة (للاختبارات). */
@@ -139,6 +142,10 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   // المعلم الثاني: بنك الأسئلة والاختبارات — مسارات /api/bank-questions و/api/company-questions و/api/job-templates و/api/tests
   await app.register(questionRoutes, { prefix: "/api" });
   await app.register(testRoutes, { prefix: "/api" });
+  // المعلم الثالث: الدعوات والروابط ودخول المتقدم — /api/tests/{id}/invitations و/links، ثم /api/apply و/api/attempts (عامة بلا جلسة)
+  await app.register(invitationRoutes, { prefix: "/api", webBaseUrl: config.webBaseUrl });
+  await app.register(linkRoutes, { prefix: "/api", webBaseUrl: config.webBaseUrl });
+  await app.register(attemptRoutes, { prefix: "/api" });
 
   return app;
 }

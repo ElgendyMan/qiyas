@@ -2,6 +2,7 @@ import { expect } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { activateCompany } from "../modules/companies/company.service.js";
 import { jar } from "./jar.js";
+import { hashParam } from "./links.js";
 
 export interface TestCompany {
   companyId: string;
@@ -39,7 +40,7 @@ export async function setupCompany(app: FastifyInstance, stamp: number, label: s
   const invite = await app.inject({ method: "POST", url: "/api/companies/me/users", headers: ownerJar.header(), payload: { email: hrEmail, name: "مسؤول موارد" } });
   expect(invite.statusCode).toBe(201);
   const link = (await pool.query("SELECT payload->>'link' AS link FROM email_log WHERE template = 'staff-invite' ORDER BY created_at DESC LIMIT 1")).rows[0].link;
-  const accept = await app.inject({ method: "POST", url: "/api/auth/accept-invite", payload: { token: new URL(link).searchParams.get("token")!, password: hrPassword, name: "مسؤول موارد" } });
+  const accept = await app.inject({ method: "POST", url: "/api/auth/accept-invite", payload: { token: hashParam(link, "token")!, password: hrPassword, name: "مسؤول موارد" } });
   expect(accept.statusCode).toBe(200);
   const hrLogin = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: hrEmail, password: hrPassword } });
   expect(hrLogin.statusCode).toBe(200);
