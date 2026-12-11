@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance, InjectOptions } from "fastify";
 import { tmpdir } from "node:os";
-import type { QuestionListResponse, QuestionView, TestDetail, TestListResponse } from "@qiyas/contracts";
+import type { CreatedLink, InvitationListResponse, LinkSummary, QuestionListResponse, QuestionView, StartAttemptResponse, TestDetail, TestListResponse } from "@qiyas/contracts";
 import { BANK_QUESTIONS } from "@qiyas/bank";
+import { hashToken } from "@qiyas/core";
 import { createApp } from "../app/createApp.js";
 import { activateCompany } from "../modules/companies/company.service.js";
 import { seedBank } from "../modules/questions/bank-seed.js";
 import { jar } from "../testing/jar.js";
+import { invitationMailTo, publishedTest, tokenOfLink } from "../testing/m3.js";
 
 /** مجموعة اختبار العزل (الخطة 2.3 و9.6): قراءة وكتابة ببيانات شركة من حساب شركة أخرى تُرفض كلها.
  *  الطبقات: الجلسة تُحمل الشركة من الخدمة لا من العميل، وكل استعلام يحمل company_id من السياق،
@@ -285,6 +287,196 @@ describe.skipIf(!url)("مجموعة اختبار العزل عبر المستأ�
       // ولم يتغير شيء من محاولات بلا جلسة
       const row = (await app.pgPool!.query("SELECT status, title_en FROM tests WHERE id = $1", [testA.id])).rows[0];
       expect(row).toEqual({ status: "draft", title_en: null });
+    });
+  });
+
+  /** مسارات المعلم الثالث (الدعوات والروابط ودخول المتقدم): كل مسار فريق يخدم شركة المتصل،
+   *  ورمز الدخول باب عام لا يعرف شركة ولا يُنسب به شيء لغير صاحبه. */
+  describe("مسارات الدعوات والروابط ودخول المتقدم", () => {
+    const future = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const linkBody = { max_uses: 5, expires_at: future };
+    const sendBody = (email: string) => ({ emails: [email], locale: "ar" });
+    const pool = () => app.pgPool!;
+    let sharedA: TestDetail;
+    let sharedB: TestDetail;
+    let linkA: { id: string; token: string };
+    let linkB: { id: string; token: string };
+    let invitationAId: string;
+    let invitationBId: string;
+    /** رمز دعوة شركة باء كما في رسالتها — يعرفه صاحب الدعوة لا حساب شركة ألف. */
+    let invitationBToken: string;
+    let candidateBId: string;
+    const invitationAEmail = `iso-invite-a-${stamp}@iso.test`;
+    const invitationBEmail = `iso-invite-b-${stamp}@iso.test`;
+
+    /** ما لشركة على اختبارها من دعوات وروابط ورسائل ومحاولات — لقياس أثر محاولة عابرة. */
+    const countsOf = async (companyId: string, testId: string) => {
+      const row = (
+        await pool().query(
+          `SELECT (SELECT count(*)::int FROM invitations WHERE company_id = $1 AND test_id = $2) AS invitations,
+                  (SELECT count(*)::int FROM test_links WHERE company_id = $1 AND test_id = $2) AS links,
+                  (SELECT count(*)::int FROM email_log WHERE company_id = $1 AND template = 'invitation') AS mails,
+                  (SELECT count(*)::int FROM attempts WHERE company_id = $1 AND test_id = $2) AS attempts`,
+          [companyId, testId],
+        )
+      ).rows[0];
+      return { invitations: Number(row.invitations), links: Number(row.links), mails: Number(row.mails), attempts: Number(row.attempts) };
+    };
+    const createLink = async (headers: Record<string, string>, testId: string) => {
+      const res = await app.inject({ method: "POST", url: `/api/tests/${testId}/links`, headers, payload: linkBody });
+      expect(res.statusCode, res.body).toBe(201);
+      const created = res.json() as CreatedLink;
+      return { id: created.id, token: tokenOfLink(created.url) };
+    };
+
+    beforeAll(async () => {
+      await seedBank(pool());
+      sharedA = await publishedTest(app, jarA.header(), { title_ar: "اختبار ألف للمشاركة", attempts_allowed: 3 }, 3);
+      sharedB = await publishedTest(app, jarB.header(), { title_ar: "اختبار باء للمشاركة", attempts_allowed: 3 }, 3);
+      linkA = await createLink(jarA.header(), sharedA.id);
+      linkB = await createLink(jarB.header(), sharedB.id);
+      const invitationsOf = async (headers: Record<string, string>, testId: string) =>
+        ((await app.inject({ method: "GET", url: `/api/tests/${testId}/invitations`, headers })).json() as InvitationListResponse).items;
+      for (const [headers, test, email] of [
+        [jarA.header(), sharedA, invitationAEmail],
+        [jarB.header(), sharedB, invitationBEmail],
+      ] as const) {
+        const sent = await app.inject({ method: "POST", url: `/api/tests/${test.id}/invitations`, headers, payload: sendBody(email) });
+        expect(sent.statusCode, sent.body).toBe(201);
+      }
+      const listA = await invitationsOf(jarA.header(), sharedA.id);
+      const listB = await invitationsOf(jarB.header(), sharedB.id);
+      invitationAId = listA[0].id;
+      invitationBId = listB[0].id;
+      invitationBToken = tokenOfLink(String((await invitationMailTo(pool(), companyBId, invitationBEmail))!.payload.link));
+      candidateBId = (await pool().query("SELECT candidate_id FROM invitations WHERE id = $1", [invitationBId])).rows[0].candidate_id as string;
+    });
+
+    it("اختبار شركة أخرى: قائمة دعواته وروابطه وإنشاء دعوة أو رابط عليه ومعاينة رسالته كلها 404، ولم يتغير شيء", async () => {
+      const before = await countsOf(companyBId, sharedB.id);
+      const cases: Array<{ method: "GET" | "POST"; url: string; payload?: Record<string, unknown> }> = [
+        { method: "GET", url: `/api/tests/${sharedB.id}/invitations` },
+        { method: "POST", url: `/api/tests/${sharedB.id}/invitations`, payload: sendBody(`iso-cross-${stamp}@iso.test`) },
+        { method: "GET", url: `/api/tests/${sharedB.id}/invitations/preview?locale=ar` },
+        { method: "GET", url: `/api/tests/${sharedB.id}/links` },
+        { method: "POST", url: `/api/tests/${sharedB.id}/links`, payload: linkBody },
+      ];
+      for (const testCase of cases) {
+        const res = await app.inject({ ...testCase, headers: jarA.header() });
+        expect(res.statusCode, `${testCase.method} ${testCase.url}`).toBe(404);
+        expect(res.json().error.code).toBe("NOT_FOUND");
+      }
+      expect(await countsOf(companyBId, sharedB.id)).toEqual(before);
+      // والمتصل يُخدم على اختباره: قائمته تحمل رابطه ودعوته
+      expect(await countsOf(companyAId, sharedA.id)).toEqual({ invitations: 1, links: 1, mails: 1, attempts: 0 });
+      const links = await app.inject({ method: "GET", url: `/api/tests/${sharedA.id}/links`, headers: jarA.header() });
+      expect((links.json() as LinkSummary[]).map((link) => link.id)).toEqual([linkA.id]);
+      const invitations = await app.inject({ method: "GET", url: `/api/tests/${sharedA.id}/invitations`, headers: jarA.header() });
+      expect((invitations.json() as InvitationListResponse).items.map((invitation) => invitation.id)).toEqual([invitationAId]);
+    });
+
+    it("دعوة شركة أخرى: إعادة إرسالها 404 ولا يُرسل لها شيء؛ وإعادة إرسال دعوة المتصل تعمل", async () => {
+      const before = await countsOf(companyBId, sharedB.id);
+      const rowOf = async () => (await pool().query("SELECT token_hash, status, locale FROM invitations WHERE id = $1", [invitationBId])).rows[0];
+      const beforeRow = await rowOf();
+      const crossed = await app.inject({ method: "POST", url: `/api/invitations/${invitationBId}/resend`, headers: jarA.header(), payload: { locale: "en" } });
+      expect(crossed.statusCode, crossed.body).toBe(404);
+      expect(crossed.json().error.code).toBe("NOT_FOUND");
+      expect(await countsOf(companyBId, sharedB.id)).toEqual(before);
+      expect(await rowOf()).toEqual(beforeRow);
+      const own = await app.inject({ method: "POST", url: `/api/invitations/${invitationAId}/resend`, headers: jarA.header(), payload: {} });
+      expect(own.statusCode, own.body).toBe(200);
+      expect((await countsOf(companyAId, sharedA.id)).mails).toBe(2);
+    });
+
+    it("رابط شركة أخرى: إيقافه أو استئنافه 404 ويبقى كما هو بلا أثر في السجل؛ وصاحبه يوقفه ويستأنفه", async () => {
+      const auditOf = async (linkId: string) =>
+        (await pool().query("SELECT action FROM audit_log WHERE company_id = $1 AND entity = 'test_link' AND entity_id = $2 ORDER BY created_at", [companyBId, linkId])).rows.map(
+          (row) => row.action,
+        );
+      const auditBefore = await auditOf(linkB.id);
+      for (const is_paused of [true, false]) {
+        const res = await app.inject({ method: "PATCH", url: `/api/links/${linkB.id}`, headers: jarA.header(), payload: { is_paused } });
+        expect(res.statusCode, res.body).toBe(404);
+        expect(res.json().error.code).toBe("NOT_FOUND");
+      }
+      expect((await pool().query("SELECT is_paused, uses_count FROM test_links WHERE id = $1", [linkB.id])).rows[0]).toEqual({ is_paused: false, uses_count: 0 });
+      expect(await auditOf(linkB.id)).toEqual(auditBefore);
+      const paused = await app.inject({ method: "PATCH", url: `/api/links/${linkA.id}`, headers: jarA.header(), payload: { is_paused: true } });
+      expect(paused.statusCode, paused.body).toBe(200);
+      expect(paused.json().is_paused).toBe(true);
+      const resumed = await app.inject({ method: "PATCH", url: `/api/links/${linkA.id}`, headers: jarA.header(), payload: { is_paused: false } });
+      expect(resumed.statusCode, resumed.body).toBe(200);
+      expect(resumed.json().state).toBe("active");
+    });
+
+    it("رمز الدخول باب عام لا يعرف شركة: دعوة شركة باء لا تُنسب محاولة لبريد آخر، وحقل شركة مرسل يُتجاهل، وحالة المحاولة لا تكشف هوية أحد", async () => {
+      // هوية الدعوة تُقرأ منها: بريد آخر لا ينسب المحاولة لشخص ليس صاحبها
+      const spoof = await app.inject({
+        method: "POST",
+        url: "/api/attempts/start",
+        payload: { invitation_token: invitationBToken, candidate_email: `iso-spoof-${stamp}@iso.test`, consent: true, locale: "ar" },
+      });
+      expect(spoof.statusCode, spoof.body).toBe(400);
+      // شركة مرسلة في الطلب لا تُقرأ: المحاولة تتبع رمز الرابط لا ما يزعمه المرسل
+      const started = await app.inject({
+        method: "POST",
+        url: "/api/attempts/start",
+        payload: { public_link_token: linkB.token, candidate_email: `iso-public-${stamp}@iso.test`, consent: true, locale: "ar", company_id: companyAId },
+      });
+      expect(started.statusCode, started.body).toBe(201);
+      const owners = (await pool().query("SELECT count(DISTINCT company_id)::int AS n FROM attempts WHERE test_id = $1", [sharedB.id])).rows[0].n;
+      expect(Number(owners)).toBe(1);
+      expect((await countsOf(companyAId, sharedA.id)).attempts).toBe(0);
+      expect((await countsOf(companyBId, sharedB.id)).attempts).toBe(1);
+      // صفحة التعريف تعرض شركة الرمز، وحالة المحاولة حقول المتقدم وحدها — لا شركة ولا متقدم ولا رمز
+      const intro = await app.inject({ method: "GET", url: `/api/apply/${linkB.token}` });
+      expect(intro.json().company.name).toBe(nameB);
+      const state = await app.inject({ method: "GET", url: `/api/attempts/${(started.json() as StartAttemptResponse).attempt_token}` });
+      expect(state.statusCode, state.body).toBe(200);
+      expect(Object.keys(state.json()).sort()).toEqual(["attempt_no", "consent_text", "expires_at", "locale", "questions", "server_time", "started_at", "status", "submitted_at", "test"]);
+    });
+
+    it("المفاتيح المركبة ترفض دعوة أو رابطًا أو محاولة برافع شركة على اختبار شركة أخرى", async () => {
+      await expect(
+        pool().query(`INSERT INTO invitations (company_id, test_id, candidate_id, candidate_email, token_hash, expires_at)
+                      VALUES ($1, $2, $3, $4, $5, now() + interval '14 days')`, [companyAId, sharedB.id, candidateBId, invitationAEmail, hashToken(`iso-cross-a-${stamp}`)]),
+      ).rejects.toThrow();
+      await expect(
+        pool().query(`INSERT INTO test_links (company_id, test_id, token_hash, max_uses, expires_at, created_by)
+                      VALUES ($1, $2, $3, 5, now() + interval '7 days', $4)`, [companyAId, sharedB.id, hashToken(`iso-cross-b-${stamp}`), ownerAId]),
+      ).rejects.toThrow();
+      await expect(
+        pool().query(
+          `INSERT INTO attempts (company_id, test_id, candidate_id, invitation_id, token_hash, attempt_no, locale, question_order, expires_at, consent_text, consent_accepted_at)
+           VALUES ($1, $2, $3, $4, $5, 1, 'ar', '{}', now() + interval '20 minutes', 'نص', now())`,
+          [companyAId, sharedB.id, candidateBId, invitationBId, hashToken(`iso-cross-c-${stamp}`)],
+        ),
+      ).rejects.toThrow();
+      expect((await countsOf(companyAId, sharedA.id)).links).toBe(1);
+      expect((await countsOf(companyBId, sharedB.id)).invitations).toBe(1);
+    });
+
+    it("بدون جلسة 401 على كل مسارات الفريق في المعلم الثالث، ومسارات المتقدم تبقى عامة", async () => {
+      const before = await countsOf(companyAId, sharedA.id);
+      const cases: Array<{ method: "GET" | "POST" | "PATCH"; url: string; payload?: Record<string, unknown> }> = [
+        { method: "GET", url: `/api/tests/${sharedA.id}/invitations` },
+        { method: "POST", url: `/api/tests/${sharedA.id}/invitations`, payload: sendBody(`iso-nosession-${stamp}@iso.test`) },
+        { method: "GET", url: `/api/tests/${sharedA.id}/invitations/preview?locale=ar` },
+        { method: "POST", url: `/api/invitations/${invitationAId}/resend`, payload: {} },
+        { method: "GET", url: `/api/tests/${sharedA.id}/links` },
+        { method: "POST", url: `/api/tests/${sharedA.id}/links`, payload: linkBody },
+        { method: "PATCH", url: `/api/links/${linkA.id}`, payload: { is_paused: true } },
+      ];
+      for (const testCase of cases) {
+        const res = await app.inject(testCase);
+        expect(res.statusCode, `${testCase.method} ${testCase.url}`).toBe(401);
+      }
+      expect(await countsOf(companyAId, sharedA.id)).toEqual(before);
+      expect((await pool().query("SELECT is_paused FROM test_links WHERE id = $1", [linkA.id])).rows[0].is_paused).toBe(false);
+      // صفحة المتقدم بلا جلسة تُفتح، والرمز المجهود 404 لا 401
+      expect((await app.inject({ method: "GET", url: `/api/apply/${linkA.token}` })).statusCode).toBe(200);
+      expect((await app.inject({ method: "GET", url: "/api/attempts/Zm9vYmFyLWJhei1xdWl5YXMtbm90LWEtdG9rZW4" })).statusCode).toBe(404);
     });
   });
 });
