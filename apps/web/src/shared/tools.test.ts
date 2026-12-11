@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { I18nValue } from "../i18n/index.js";
-import { formatDate } from "./format.js";
+import ar from "../i18n/ar.json";
+import en from "../i18n/en.json";
+import { formatDate, formatDateTime } from "./format.js";
 import { countLabel } from "./plural.js";
 import { toQuery } from "./query.js";
 import { matchPath } from "./useHashRoute.js";
@@ -42,6 +44,54 @@ describe("لفظ العدد مع معدوده", () => {
   it("الإنجليزية: مفرد للواحد فقط", () => {
     expect(countLabel(t, "en", "question", 1)).toBe("count.question.one(1)");
     expect(countLabel(t, "en", "question", 2)).toBe("count.question.many(2)");
+  });
+
+  it("المعدودان الجديدان — الاستخدام واليوم — بالقاعدة نفسها", () => {
+    expect(countLabel(t, "ar", "use", 1)).toBe("count.use.one(1)");
+    expect(countLabel(t, "ar", "use", 2)).toBe("count.use.two(2)");
+    expect(countLabel(t, "ar", "use", 0)).toBe("count.use.few(0)");
+    expect(countLabel(t, "ar", "day", 14)).toBe("count.day.many(14)");
+    expect(countLabel(t, "en", "day", 1)).toBe("count.day.one(1)");
+    expect(countLabel(t, "en", "use", 500)).toBe("count.use.many(500)");
+  });
+
+  it("للفظ المعدودين الجديدين نص حقيقي في القاموسين", () => {
+    expect(countLabel(real(ar), "ar", "use", 1)).toBe("استخدام واحد");
+    expect(countLabel(real(ar), "ar", "use", 2)).toBe("استخدامان");
+    expect(countLabel(real(ar), "ar", "use", 7)).toBe("7 استخدامات");
+    expect(countLabel(real(ar), "ar", "use", 0)).toBe("0 استخدامات");
+    expect(countLabel(real(ar), "ar", "day", 14)).toBe("14 يومًا");
+    expect(countLabel(real(en), "en", "day", 1)).toBe("1 day");
+    expect(countLabel(real(en), "en", "day", 14)).toBe("14 days");
+    expect(countLabel(real(en), "en", "use", 1)).toBe("1 use");
+  });
+});
+
+/** مترجم القاموس الحقيقي كما في المزوّد (بلا واجهة): يكشف المفتاح الناقص أو النص الفاسد. */
+function real(dict: Record<string, unknown>): I18nValue["t"] {
+  return (path, params) => {
+    let node: unknown = dict;
+    for (const part of path.split(".")) node = (node as Record<string, unknown>)[part];
+    const raw = typeof node === "string" ? node : path;
+    return params ? Object.entries(params).reduce((text, [key, value]) => text.replaceAll(`{${key}}`, String(value)), raw) : raw;
+  };
+}
+
+describe("تنسيق التاريخ والساعة", () => {
+  it("السنة والساعة بأرقام لاتينية، والساعة بتوقيت المتصفح", () => {
+    const iso = "2026-12-09T10:05:00.000Z";
+    const arabic = formatDateTime(iso, "ar");
+    const english = formatDateTime(iso, "en");
+    expect(arabic).toContain("2026");
+    expect(english).toContain("2026");
+    expect(arabic).not.toMatch(/[٠-٩]/);
+    const local = new Date(iso);
+    expect(arabic).toContain(`${String(local.getHours()).padStart(2, "0")}:${String(local.getMinutes()).padStart(2, "0")}`);
+    expect(english).toContain(`${String(local.getHours()).padStart(2, "0")}:${String(local.getMinutes()).padStart(2, "0")}`);
+  });
+
+  it("قيمة غير صالحة تُعاد كما هي", () => {
+    expect(formatDateTime("قريبًا", "ar")).toBe("قريبًا");
   });
 });
 

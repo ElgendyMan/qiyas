@@ -8,21 +8,29 @@ import { ForgotPasswordPage } from "../features/auth/ForgotPasswordPage.js";
 import { LoginPage } from "../features/auth/LoginPage.js";
 import { RegisterPage } from "../features/auth/RegisterPage.js";
 import { ResetPasswordPage } from "../features/auth/ResetPasswordPage.js";
+import { ApplyPage } from "../features/candidate/ApplyPage.js";
+import { AttemptPage } from "../features/candidate/AttemptPage.js";
 import { SettingsPage } from "../features/company/SettingsPage.js";
 import { TeamPage } from "../features/company/TeamPage.js";
 import { WaitingScreen } from "../features/company/WaitingScreen.js";
 import { QuestionFormPage } from "../features/questions/QuestionFormPage.js";
 import { QuestionsPage } from "../features/questions/QuestionsPage.js";
+import { SharingPage } from "../features/sharing/SharingPage.js";
 import { TestBuilderPage } from "../features/tests/TestBuilderPage.js";
 import { TestsPage } from "../features/tests/TestsPage.js";
 
 const PUBLIC_ROUTES = new Set(["/login", "/register", "/forgot", "/reset", "/accept"]);
+/** صفحات المتقدم (US-R1): تعمل بلا جلسة، وبلا قائمة الموظفين ولا شعار «سري» — فالمتقدم ليس من الشركة. */
+const CANDIDATE_PREFIXES = ["/apply/", "/attempt/"];
+const isCandidateRoute = (path: string) => CANDIDATE_PREFIXES.some((prefix) => path.startsWith(prefix));
 const NAV = "rounded-lg px-3 py-1.5 hover:bg-slate-100";
 
 export function App() {
   const { t, lang, switchTo } = useI18n();
   const route = useHashRoute();
   const [me, setMe] = useState<MeResponse | null | undefined>(undefined);
+  // صفحة المحاولة بلغة المحاولة الثابتة (القاعدة 9): لا مبدّل لغة فيها
+  const onAttempt = route.path.startsWith("/attempt/");
 
   const loadMe = useCallback(async () => {
     try {
@@ -33,8 +41,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    // صفحات المتقدّم عامّة بلا جلسة (US-R1): لا يُسأل الخادم عن الجلسة فيها؛ وأول وصول إلى صفحة موظف بعدها يسأل عنها
+    if (isCandidateRoute(route.path) || me !== undefined) return;
     void loadMe();
-  }, [loadMe]);
+  }, [loadMe, route.path, me]);
 
   async function logout() {
     try {
@@ -61,6 +71,12 @@ export function App() {
     if (route.path === "/reset") return <ResetPasswordPage token={route.query.get("token") ?? ""} />;
     if (route.path === "/accept") return <AcceptInvitePage token={route.query.get("token") ?? ""} />;
 
+    // صفحات المتقدّم (US-R1): فتح الرابط كافٍ — رمز الدعوة أو الرابط في الهاش، بلا جلسة ولا تسجيل
+    const apply = matchPath("/apply/:token", route.path);
+    if (apply) return <ApplyPage key={route.path} token={apply.token} />;
+    const attempt = matchPath("/attempt/:token", route.path);
+    if (attempt) return <AttemptPage key={route.path} token={attempt.token} />;
+
     if (me === undefined) return <p className="text-sm text-slate-500">{t("common.loading")}</p>;
     if (me === null) return <LoginPage onLoggedIn={() => { void loadMe().then(() => navigate("/app")); }} />;
 
@@ -73,6 +89,9 @@ export function App() {
     const editQuestion = matchPath("/questions/:id/edit", route.path);
     if (editQuestion) return <QuestionFormPage key={route.path} id={editQuestion.id} />;
     if (route.path === "/tests") return <TestsPage key={`tests?${route.query.toString()}`} />;
+    // الدعوات والروابط تُدار من صفحة الاختبار (US-C9 وUS-C10) — قبل قاعدة `/tests/:id`
+    const share = matchPath("/tests/:id/share", route.path);
+    if (share) return <SharingPage key={route.path} id={share.id} />;
     const openTest = matchPath("/tests/:id", route.path);
     if (openTest) return <TestBuilderPage key={route.path} id={openTest.id} />;
 
@@ -100,6 +119,9 @@ export function App() {
     </button>
   );
 
+  // صفحات المتقدّم تعرض الحلقة بلا قائمة الموظفين ولا شعار «سري» — والمتقدّم ليس من الشركة
+  const candidate = isCandidateRoute(route.path);
+
   return (
     <div className="flex min-h-dvh flex-col bg-slate-50 text-slate-900">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
@@ -108,7 +130,7 @@ export function App() {
           <span className="text-sm text-slate-500">{t("app.tagline")}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {me ? (
+          {me && !candidate ? (
             <nav className="flex flex-wrap items-center gap-1 text-sm">
               {me.company.status === "active" ? (
                 <>
@@ -127,9 +149,12 @@ export function App() {
               </button>
             </nav>
           ) : null}
-          <button type="button" onClick={() => switchTo(lang === "ar" ? "en" : "ar")} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">
-            {t("lang.switch")}
-          </button>
+          {/* مبدّل اللغة ظاهر في كل الصفحات إلا المحاولة: لغتها ثابتة منذ البدء (القاعدة 9) */}
+          {!onAttempt ? (
+            <button type="button" onClick={() => switchTo(lang === "ar" ? "en" : "ar")} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">
+              {t("lang.switch")}
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -137,9 +162,11 @@ export function App() {
         {body()}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white px-4 py-2 text-center text-xs text-slate-500">
-        {t("app.confidential")}
-      </footer>
+      {candidate ? null : (
+        <footer className="border-t border-slate-200 bg-white px-4 py-2 text-center text-xs text-slate-500">
+          {t("app.confidential")}
+        </footer>
+      )}
     </div>
   );
 }

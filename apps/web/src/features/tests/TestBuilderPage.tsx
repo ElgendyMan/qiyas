@@ -418,9 +418,15 @@ export function TestBuilderPage({ id }: { id: string }) {
           </button>
         ) : null}
         {test.status !== "draft" ? (
-          <button type="button" disabled={busy !== null} onClick={() => void copy()} className={BUTTON}>
-            {t("builder.copy")}
-          </button>
+          <>
+            {/* باب الدعوات والروابط يُفتح للاختبار المنشور (US-C9 وUS-C10) */}
+            <button type="button" onClick={() => navigate(`/tests/${id}/share`)} className={BUTTON}>
+              {t("share.title")}
+            </button>
+            <button type="button" disabled={busy !== null} onClick={() => void copy()} className={BUTTON}>
+              {t("builder.copy")}
+            </button>
+          </>
         ) : null}
         {can.archive ? (
           <button type="button" disabled={busy !== null} onClick={() => void archive()} className={BUTTON}>

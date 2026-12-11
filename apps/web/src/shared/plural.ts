@@ -1,7 +1,7 @@
 import type { I18nValue } from "../i18n/index.js";
 
 /** المعدودات التي تُعرض مع العدد في الواجهة. */
-export type CountKind = "question" | "minute" | "point" | "attempt" | "second" | "result";
+export type CountKind = "question" | "minute" | "point" | "attempt" | "second" | "result" | "use" | "day";
 
 /**
  * لفظ العدد مع معدوده بالعربية: واحد (معدود مفرد)، اثنان (مثنى مرفوع)، 3–10 (جمع)،

@@ -1,9 +1,21 @@
 import type {
   AcceptInviteResponse,
+  ApplyIdentity,
+  ApplyIdentityRequest,
+  ApplyIntro,
+  AttemptEventResponse,
+  AttemptEventTypeName,
+  AttemptState,
   CompanySettings,
+  CreateLinkRequest,
   CreateTestRequest,
+  CreatedLink,
   InviteMemberResponse,
+  InvitationListQuery,
+  InvitationListResponse,
+  InvitationPreview,
   JobTemplateSummary,
+  LinkSummary,
   LoginResponse,
   MeResponse,
   QuestionListQuery,
@@ -11,11 +23,17 @@ import type {
   QuestionShape,
   QuestionView,
   RegisterResponse,
+  ResendInvitationResponse,
+  SendInvitationsRequest,
+  SendInvitationsResponse,
+  StartAttemptRequest,
+  StartAttemptResponse,
   TeamMember,
   TestDetail,
   TestListQuery,
   TestListResponse,
   UpdateCompanyRequest,
+  UpdateLinkRequest,
   UpdateTestRequest,
 } from "@qiyas/contracts";
 import { toQuery } from "./query.js";
@@ -92,4 +110,25 @@ export const testApi = {
   publish: (id: string) => api<TestDetail>(`/tests/${id}/publish`, { method: "POST", json: {} }),
   archive: (id: string) => api<TestDetail>(`/tests/${id}/archive`, { method: "POST", json: {} }),
   copy: (id: string) => api<TestDetail>(`/tests/${id}/copy`, { method: "POST", json: {} }),
+};
+
+/** الدعوات والروابط العامة (US-C9 وUS-C10) — للمالك ومسؤول الموارد؛ لغة الرسالة اختيارية وإلا فالافتراضية للشركة. */
+export const sharingApi = {
+  invitations: (testId: string, query: InvitationListQuery) => api<InvitationListResponse>(`/tests/${testId}/invitations?${toQuery(query)}`),
+  sendInvitations: (testId: string, json: SendInvitationsRequest) => api<SendInvitationsResponse>(`/tests/${testId}/invitations`, { json }),
+  invitationPreview: (testId: string, locale?: "ar" | "en") => api<InvitationPreview>(`/tests/${testId}/invitations/preview?${toQuery({ locale })}`),
+  // لغة الرسالة المعادة اختيارية: بلا جسم تبقى لغة الدعوة نفسها
+  resendInvitation: (id: string) => api<ResendInvitationResponse>(`/invitations/${id}/resend`, { json: {} }),
+  links: (testId: string) => api<LinkSummary[]>(`/tests/${testId}/links`),
+  createLink: (testId: string, json: CreateLinkRequest) => api<CreatedLink>(`/tests/${testId}/links`, { json }),
+  updateLink: (id: string, json: UpdateLinkRequest) => api<LinkSummary>(`/links/${id}`, { method: "PATCH", json }),
+};
+
+/** دخول المتقدم وبدء المحاولة (US-R1 إلى US-R3 وUS-R7) — مسارات عامة بلا جلسة: رمز الدعوة أو الرابط في الهاش. */
+export const candidateApi = {
+  apply: (token: string) => api<ApplyIntro>(`/apply/${encodeURIComponent(token)}`),
+  identity: (token: string, json: ApplyIdentityRequest) => api<ApplyIdentity>(`/apply/${encodeURIComponent(token)}/identity`, { json }),
+  start: (json: StartAttemptRequest) => api<StartAttemptResponse>("/attempts/start", { json }),
+  attempt: (token: string) => api<AttemptState>(`/attempts/${encodeURIComponent(token)}`),
+  event: (token: string, type: AttemptEventTypeName) => api<AttemptEventResponse>(`/attempts/${encodeURIComponent(token)}/events`, { json: { type } }),
 };
