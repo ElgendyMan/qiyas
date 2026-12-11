@@ -39,11 +39,15 @@ services:
     build:
       context: ..
       dockerfile: infra/Dockerfile
+    # مزود البريد قابل للتبديل من متغير البيئة: file يكتب الرسائل كاملة في حجم outbox لفحص التسليم
     environment:
       DATABASE_URL: postgres://qiyas:qiyas@db:5432/qiyas
       WORKER_INTERVAL_MS: "5000"
-      EMAIL_PROVIDER: console
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      EMAIL_OUTBOX_DIR: /app/outbox
     command: pnpm --filter @qiyas/api start:worker
+    volumes:
+      - outbox:/app/outbox
     depends_on:
       db:
         condition: service_healthy
@@ -61,3 +65,4 @@ services:
 volumes:
   pgdata:
   storage:
+  outbox:
