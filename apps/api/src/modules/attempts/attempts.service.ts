@@ -55,7 +55,7 @@ interface Entry {
   test: QueryResultRow;
   invitation: QueryResultRow | null;
   link: QueryResultRow | null;
-  /** سبب إغلاق الرابط العام، إن كان مغلقًا ودخل منه صاحب محاولة جارية؛ وإلا null. */
+  /** سبب إغلاق الباب، إن كان مغلقًا ودخل منه صاحب محاولة جارية؛ وإلا null. */
   closed: EntryClosedReason | null;
 }
 
@@ -124,12 +124,13 @@ async function loadEntry(db: Db, token: string, lock: boolean, resumer: string |
     const company = companyContext(invitation);
     // الأرشفة توقف الدعوات (البند 14)
     if (test.status !== "published") throw closed("test_unavailable", company, test, "invitation");
-    if (invitation.status === "expired" || invitation.time_over) {
-      // محاولة جارية لم يحن انتهاؤها تبقى قابلة للاستكمال من الرابط نفسه ولو انتهت صلاحية الدعوة بعد بدئها
-      const resumable = invitation.status !== "expired" && Boolean(await runningAttempt(db, invitation.company_id, invitation.candidate_id, invitation.test_id));
-      if (!resumable) throw closed("expired", company, test, "invitation");
+    // الدعوة المنتهية مغلقة؛ ومحاولة جارية لم يحن انتهاؤها تبقى قابلة للاستكمال من الرابط نفسه
+    // سواء مرّ العامل الخلفي فأغلقها أم لم يمرّ (فلا يتغير الباب بتوقيت مهمة خلفية)
+    const expired = invitation.status === "expired" || Boolean(invitation.time_over);
+    if (expired && !(await runningAttempt(db, invitation.company_id, invitation.candidate_id, invitation.test_id))) {
+      throw closed("expired", company, test, "invitation");
     }
-    return { via: "invitation", companyId: invitation.company_id, company, test, invitation, link: null, closed: null };
+    return { via: "invitation", companyId: invitation.company_id, company, test, invitation, link: null, closed: expired ? "expired" : null };
   }
   const link = (
     await db.query(
@@ -310,6 +311,9 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
         throw fieldError([{ field: "candidate_name", message_ar: "هذا ليس اسم المتقدم في هذه الدعوة.", message_en: "This is not the invited candidate's name." }]);
       }
       candidateId = candidate.id;
+      // القفل الحبيب نفسه الذي يأخذه باب الرابط العام (شركة، بريد):
+      // بدآن متزامنان لمتقدم واحد من بابين مختلفين لا ينشئان محاولتين برقم واحد
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2))", [entry.companyId, invitedEmail]);
     } else {
       const email = normalizeEmail(String(body.candidate_email ?? ""));
       const typedName = (body.candidate_name ?? "").trim();
@@ -319,7 +323,7 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
       if (typedName.length > 120) {
         throw fieldError([{ field: "candidate_name", message_ar: "الاسم حتى 120 حرفًا.", message_en: "The name is limited to 120 characters." }]);
       }
-      // قفل حبيب على (شركة، بريد): بدآن متزامنان لمتقدم واحد من بابين مختلفين لا ينشئان محاولتين برقم واحد
+      // قفل حبيب على (شركة، بريد) قبل حفظ المتقدم: يُحفظ مرة واحدة مهما تعددت الأبواب أو تزامنت الطلبات
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2))", [entry.companyId, email]);
       const upsert = (
         await client.query(
@@ -484,18 +488,34 @@ export async function attemptState(pool: Pool, token: string): Promise<AttemptSt
 
 /** تسجيل إشارة جلسة (US-R7): بتوقيت الخادم؛ مغادرة التبويب تُعدّ وتُخزن أوقاتها، وخروج ملء الشاشة في الإشارات الأخرى. */
 export async function recordEvent(pool: Pool, token: string, type: AttemptEventTypeName): Promise<AttemptEventResponse> {
-  return inTransaction(pool, async (client) => {
+  const client = await pool.connect();
+  let committed = false;
+  try {
+    await client.query("BEGIN");
     const attempt = await loadAttempt(client, token, true);
     if (attempt.status === "in_progress" && attempt.time_over) {
+      // تُغلق وتُثبَّت قبل أن يُرمى خطأ 410: فتراجع المعاملة بسبب الخطأ لا يمحو الإغلاق (القاعدة 1)
       await closeTimedOut(client, attempt.id);
+      await client.query("COMMIT");
+      committed = true;
       throw new DomainError(ERROR_CODES.ATTEMPT_EXPIRED);
     }
     if (attempt.status !== "in_progress") throw new DomainError(ERROR_CODES.ATTEMPT_CLOSED);
+    // وقت الإشارة نص ISO بتوقيت UTC كما يُعاد للعميل، فيقرأه التقرير لاحقًا بلا تفسير
     const sql =
       type === "tab_switch"
         ? "UPDATE attempts SET tab_switch_count = tab_switch_count + 1, tab_switch_times = array_append(tab_switch_times, now()), updated_at = now() WHERE id = $1 RETURNING tab_switch_times[cardinality(tab_switch_times)] AS at"
-        : "UPDATE attempts SET other_signals = other_signals || jsonb_build_object('type', 'fullscreen_exit', 'at', now()), updated_at = now() WHERE id = $1 RETURNING (other_signals->-1->>'at') AS at";
-    const updated = await client.query(sql, [attempt.id]);
+        : `UPDATE attempts SET other_signals = other_signals || jsonb_build_object('type', $2::text, 'at', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')), updated_at = now()
+            WHERE id = $1 RETURNING (other_signals->-1->>'at') AS at`;
+    const updated = await client.query(sql, type === "tab_switch" ? [attempt.id] : [attempt.id, type]);
+    await client.query("COMMIT");
+    committed = true;
     return { recorded: true, at: new Date(updated.rows[0].at).toISOString() };
-  });
+  } catch (error) {
+    // ما لم يثبت يُتراجع (رفض الإشارة لا يغير شيئًا)
+    if (!committed) await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
