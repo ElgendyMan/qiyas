@@ -7,7 +7,7 @@
  * في الإنتاج يُستخدم nginx بملف web.nginx.conf نفسه داخل حاويات docker-compose؛ هذه البوابة بديل
  * الاختبار في الصناديق التي لا nginx فيها، وبنفس السلوك المطلوب من الوكيل.
  */
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 
@@ -15,7 +15,7 @@ const PORT = Number(process.env.GATEWAY_PORT ?? 3000);
 const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:8080";
 const WEB_DIST = process.env.WEB_DIST ?? new URL("../../apps/web/dist", import.meta.url).pathname;
 
-const MIME: Record<string, string> = {
+const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -27,7 +27,7 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-function serveStatic(url: URL, res: ServerResponse) {
+function serveStatic(url, res) {
   // مسار آمن تحت مجلد البناء فقط؛ ولأي مسار لا يوجد كملف: index.html (توجيه الهاش من الواجهة)
   const clean = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, "");
   const file = join(WEB_DIST, clean === "/" ? "index.html" : clean);
@@ -36,11 +36,11 @@ function serveStatic(url: URL, res: ServerResponse) {
   createReadStream(target).pipe(res);
 }
 
-async function proxy(req: IncomingMessage, res: ServerResponse) {
+async function proxy(req, res) {
   const target = new URL(req.url ?? "/", API_ORIGIN);
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
-  const headers: Record<string, string> = {};
+  const chunks = [];
+  for await (const chunk of req) chunks.push(Buffer.from(chunk));
+  const headers = {};
   for (const [name, value] of Object.entries(req.headers)) {
     if (typeof value === "string" && !["host", "connection", "content-length"].includes(name)) headers[name] = value;
   }
@@ -54,7 +54,7 @@ async function proxy(req: IncomingMessage, res: ServerResponse) {
     res.end(body);
   } catch (error) {
     res.writeHead(502, { "content-type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE", message_ar: "الخدمة غير متاحة الآن.", message_en: "The service is unavailable right now." }, detail: (error as Error).message }));
+    res.end(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE", message_ar: "الخدمة غير متاحة الآن.", message_en: "The service is unavailable right now." }, detail: error.message }));
   }
 }
 

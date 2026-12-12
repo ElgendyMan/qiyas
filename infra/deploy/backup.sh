@@ -17,5 +17,21 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 
 pg_dump "$DATABASE_URL" | gzip > "$BACKUP_DIR/qiyas-$STAMP.sql.gz"
 
+# جرد النسخة: عدد صفوف الجداول الرئيسية وقت النسخ — به يطابق تمرين الاستعادة (لا القاعدة الحية التي لا تتوقف عن التغير)
+psql "$DATABASE_URL" -tAc "SELECT 'companies', count(*) FROM companies
+  UNION ALL SELECT 'staff_users', count(*) FROM staff_users
+  UNION ALL SELECT 'candidates', count(*) FROM candidates
+  UNION ALL SELECT 'tests', count(*) FROM tests
+  UNION ALL SELECT 'test_questions', count(*) FROM test_questions
+  UNION ALL SELECT 'invitations', count(*) FROM invitations
+  UNION ALL SELECT 'test_links', count(*) FROM test_links
+  UNION ALL SELECT 'attempts', count(*) FROM attempts
+  UNION ALL SELECT 'attempt_answers', count(*) FROM attempt_answers
+  UNION ALL SELECT 'pipeline_events', count(*) FROM pipeline_events
+  UNION ALL SELECT 'files', count(*) FROM files
+  UNION ALL SELECT 'email_log', count(*) FROM email_log
+  UNION ALL SELECT 'audit_log', count(*) FROM audit_log" > "$BACKUP_DIR/qiyas-$STAMP.counts"
+
 find "$BACKUP_DIR" -name "qiyas-*.sql.gz" -mtime +7 -delete
+find "$BACKUP_DIR" -name "qiyas-*.counts" -mtime +7 -delete
 echo "backup done: qiyas-$STAMP.sql.gz (retention 7 days)"

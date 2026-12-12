@@ -18,7 +18,7 @@ describe("الروابط الموقعة", () => {
     const now = Date.now();
     const { sig } = signFileLink(SECRET, FILE, 60_000, now);
     expect(verifyFileLink(SECRET, FILE, now + 60_000, sig, now)).toBe(true);
-    expect(verifyFileLink(SECRET, FILE, now + 60_000, `${sig.slice(0, -1)}0`, now)).toBe(false);
+    expect(verifyFileLink(SECRET, FILE, now + 60_000, `${sig.slice(0, -1)}${sig.at(-1) === "0" ? "1" : "0"}`, now)).toBe(false);
     expect(verifyFileLink(SECRET, "file-آخر", now + 60_000, sig, now)).toBe(false);
     expect(verifyFileLink("سر-آخر", FILE, now + 60_000, sig, now)).toBe(false);
     expect(verifyFileLink(SECRET, FILE, now - 1, sig, now)).toBe(false);

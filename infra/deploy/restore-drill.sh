@@ -26,6 +26,12 @@ HOST="$(printf '%s' "$DATABASE_URL" | sed -n 's/.*host=\([^& ]*\).*/\1/p')"
 LATEST="$(ls -1t "$BACKUP_DIR"/qiyas-*.sql.gz | head -1)"
 [ -n "$LATEST" ] || { echo "[FAIL] لا نسخة احتياطية في $BACKUP_DIR"; exit 1; }
 echo "[PASS] أحدث نسخة: $LATEST"
+# ملف الجرد الذي كتبه النسخ وقت نسخه: به تُطابق الاستعادة، لا القاعدة الحية التي لا تتوقف عن التغير
+MANIFEST="${LATEST%.sql.gz}.counts"
+if [ ! -f "$MANIFEST" ]; then
+  echo "[FAIL] لا ملف جرد للنسخة ($MANIFEST) — شغّل backup.sh فيكتبه مع كل نسخة"; exit 1
+fi
+echo "[PASS] جرد النسخة (عدد الصفوف وقت النسخ): $(wc -l <"$MANIFEST" | tr -d ' ') جدولًا"
 
 DRILL_URL="postgresql://postgres@/${DRILL_DATABASE}?host=${HOST}"
 psql "$DATABASE_URL" -c "DROP DATABASE IF EXISTS $DRILL_DATABASE" >/dev/null
@@ -33,23 +39,25 @@ psql "$DATABASE_URL" -c "CREATE DATABASE $DRILL_DATABASE" >/dev/null
 gunzip -c "$LATEST" | psql "$DRILL_URL" >/dev/null
 echo "[PASS] استعادة النسخة إلى قاعدة الفحص $DRILL_DATABASE"
 
-TABLES="companies staff_users candidates tests test_questions invitations test_links attempts attempt_answers pipeline_events files email_log audit_log"
-for table in $TABLES; do
-  LIVE="$(psql "$DATABASE_URL" -tAc "SELECT count(*) FROM $table")"
-  DRILL="$(psql "$DRILL_URL" -tAc "SELECT count(*) FROM $table")"
-  if [ "$LIVE" = "$DRILL" ]; then echo "[PASS] $table: $LIVE صفًا في القاعدتين"; else echo "[FAIL] $table: الأصل $LIVE والاستعادة $DRILL"; FAILED=1; fi
-done
+# جرد النسخة بصيغة psql غير المحاذية: «جدول|عدد» — فالفاصل عمودي لا مسافة
+while IFS='|' read -r table expected; do
+  RESTORED="$(psql "$DRILL_URL" -tAc "SELECT count(*) FROM $table")"
+  if [ "$expected" = "$RESTORED" ]; then echo "[PASS] $table: $RESTORED صفًا كما كانت وقت النسخ"; else echo "[FAIL] $table: الجرد $expected والاستعادة $RESTORED"; FAILED=1; fi
+done <"$MANIFEST"
 
 # فتح التطبيق على قاعدة الاستعادة: الخدمة عليها ونقطة الجاهزية تعمل
 if [ "${SKIP_APP_ON_DRILL:-0}" != "1" ]; then
-  PORT="${DRILL_PORT:-8090}" DATABASE_URL="$DRILL_URL" pnpm --filter @qiyas/api start >/tmp/qiyas-drill-api.log 2>&1 &
+  PORT="${DRILL_PORT:-8090}"
+  # setsid: قتل مجموعة العملية كلها (pnpm وtsx معًا) حتى لا تبقى القاعدة موصولة بعد التمرين
+  setsid env PORT="$PORT" DATABASE_URL="$DRILL_URL" pnpm --filter @qiyas/api start >/tmp/qiyas-drill-api.log 2>&1 &
   DRILL_PID=$!
   for _ in $(seq 1 60); do
     curl -sf "http://localhost:${PORT}/readyz" >/dev/null 2>&1 && break
     sleep 1
   done
   if curl -sf "http://localhost:${PORT}/readyz" >/dev/null; then echo "[PASS] الخدمة تعمل على قاعدة الاستعادة ونقطة الجاهزية سليمة"; else echo "[FAIL] الخدمة لم تنهض على قاعدة الاستعادة"; FAILED=1; fi
-  kill "$DRILL_PID" 2>/dev/null || true
+  kill -TERM -- -"$DRILL_PID" 2>/dev/null || kill "$DRILL_PID" 2>/dev/null || true
+  sleep 1
 fi
 
 if [ "${FAILED:-0}" = "1" ]; then echo "نتيجة التمرين: فاشل"; exit 1; fi
