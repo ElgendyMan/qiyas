@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { CSV_BOM, csvNumber, toCsv } from "./csv.js";
+
+describe("toCsv", () => {
+  it("يبدأ بـBOM فيتعرف Excel على UTF-8 ويقرأ العربية سليمة", () => {
+    const csv = toCsv(["الاسم", "الدرجة"], [["سارة م.", 82]]);
+    expect(csv.startsWith(CSV_BOM)).toBe(true);
+    expect(csv).toContain("الاسم,الدرجة");
+    expect(csv).toContain("سارة م.,82");
+  });
+
+  it("يقتبس الحقول التي تحمل فاصلة أو محرفًا جديدًا أو علامة اقتباس، ويضاعف علامة الاقتباس", () => {
+    const csv = toCsv(["a", "b"], [["نص, فيه فاصلة", "سطر\nجديد", 'قال "نعم"']]);
+    expect(csv).toContain('"نص, فيه فاصلة"');
+    expect(csv).toContain('"سطر\nجديد"');
+    expect(csv).toContain('"قال ""نعم"""');
+    // الفاصلة العربية ليست فاصل الخلايا فلا تحتاج اقتباسًا
+    expect(toCsv(["a"], [["نص، فيه فاصلة عربية"]])).toContain("نص، فيه فاصلة عربية");
+  });
+
+  it("القيم الفارغة خلايا فارغة لا «null»، والفاصل القياسي CRLF بين الصفوف", () => {
+    const csv = toCsv(["x", "y"], [[null, undefined], [true, false]]);
+    expect(csv).toContain(",\r\n");
+    expect(csv).toContain("true,false");
+  });
+});
+
+describe("csvNumber", () => {
+  it("تقريب إلى منزلتين وإلا خلية فارغة", () => {
+    expect(csvNumber(82.005)).toBe(82.01);
+    expect(csvNumber(16.666666)).toBe(16.67);
+    expect(csvNumber(null)).toBe("");
+    expect(csvNumber(Number.NaN)).toBe("");
+  });
+});

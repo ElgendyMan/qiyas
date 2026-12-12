@@ -34,6 +34,7 @@ import { CONSENT_TEXT, ESSAY_MAX_ANSWER_CHARS, generateToken, gradeAttempt, hash
 import { DomainError } from "../../shared/domain-error.js";
 import { fieldError } from "../../shared/field-error.js";
 import { inTransaction } from "../../shared/transaction.js";
+import { enqueueSubmissionEmails } from "../../shared/submission-mail.js";
 import { jobTitleOf } from "../sharing/access.js";
 import { isEmail, nameFromEmail, normalizeEmail } from "../invitations/invitation-input.js";
 
@@ -483,7 +484,7 @@ async function orderedQuestions(db: Db, companyId: string, questionOrder: string
  * الموضوعي يُصحح فورًا، والمقال ينتظر مراجعة بشرية. بلا مقالي منتظر تصبح الحالة graded بدرجتها النهائية
  * وقرار النجاح عند عتبة الاختبار؛ وإلا تبقى submitted/expired على من أغلقها إلى أن تكتمل المراجعة.
  */
-async function closeLocked(client: PoolClient, attempt: AttemptRow, via: "candidate" | "system"): Promise<ClosedAttempt> {
+async function closeLocked(client: PoolClient, attempt: AttemptRow, via: "candidate" | "system", webBaseUrl = ""): Promise<ClosedAttempt> {
   const questions = await orderedQuestions(client, attempt.company_id, attempt.question_order);
   const saved = new Map(
     (await client.query("SELECT test_question_id, answer FROM attempt_answers WHERE company_id = $1 AND attempt_id = $2", [attempt.company_id, attempt.id])).rows.map(
@@ -521,6 +522,8 @@ async function closeLocked(client: PoolClient, attempt: AttemptRow, via: "candid
   if (attempt.invitation_id) {
     await client.query("UPDATE invitations SET status = 'completed' WHERE company_id = $1 AND id = $2 AND status <> 'completed'", [attempt.company_id, attempt.invitation_id]);
   }
+  // إشعار التسليم (US-C11): بريد في الطابور لكل عضو نشط غير مكتوم — داخل معاملة الإغلاق نفسها
+  await enqueueSubmissionEmails(client, { companyId: attempt.company_id, attemptId: attempt.id, webBaseUrl });
   return {
     submitted_at: new Date(closed.rows[0].submitted_at).toISOString(),
     outcome: finalScore !== null ? "graded" : "pending_review",
@@ -531,7 +534,7 @@ async function closeLocked(client: PoolClient, attempt: AttemptRow, via: "candid
 }
 
 /** محاولة جارة فات وقتها: يغلقها العامل الخلفي أو أي طلب يقرأها، بسبب النظام، بما أُجيب — إن لم تُغلق قبلًا. */
-export async function closeExpiredAttempt(pool: Pool, attemptId: string): Promise<ClosedAttempt | null> {
+export async function closeExpiredAttempt(pool: Pool, attemptId: string, webBaseUrl = ""): Promise<ClosedAttempt | null> {
   return inTransaction(pool, async (client) => {
     const row = (
       await client.query(
@@ -541,7 +544,7 @@ export async function closeExpiredAttempt(pool: Pool, attemptId: string): Promis
       )
     ).rows[0];
     if (!row) return null;
-    return closeLocked(client, row as AttemptRow, "system");
+    return closeLocked(client, row as AttemptRow, "system", webBaseUrl);
   });
 }
 
@@ -586,10 +589,10 @@ async function withAttemptLock<T>(pool: Pool, token: string, fn: (client: PoolCl
  * حالة المحاولة كما يراها المتقدم: الأسئلة بترتيب المحاولة بلا الإجابة الصحيحة ولا وسم الناقص (القاعدة 9)،
  * وإجاباته المحفوظة لاستكمالها (US-R6)؛ والوقت من ساعة الخادم، وما فات وقته يُغلق هنا بما أُجيب ثم 410.
  */
-export async function attemptState(pool: Pool, token: string): Promise<AttemptState> {
+export async function attemptState(pool: Pool, token: string, webBaseUrl = ""): Promise<AttemptState> {
   const attempt = await loadAttempt(pool, token);
   if (attempt.status === "in_progress" && attempt.time_over) {
-    await closeExpiredAttempt(pool, attempt.id);
+    await closeExpiredAttempt(pool, attempt.id, webBaseUrl);
     throw new DomainError(ERROR_CODES.ATTEMPT_EXPIRED);
   }
   const row = (
@@ -739,11 +742,11 @@ export async function saveAnswer(pool: Pool, token: string, questionId: string, 
  * بدرجته وقرار النجاح؛ ومع إجابة مقالية pending_review ودرجة مبدئية إلى أن تكتمل المراجعة (القاعدة 6).
  * بعد انتهاء المهلة 410 (والإغلاق ثابت)، وبعد أن أُغلت 409.
  */
-export async function submitAttempt(pool: Pool, token: string): Promise<SubmitAttemptResponse> {
+export async function submitAttempt(pool: Pool, token: string, webBaseUrl = ""): Promise<SubmitAttemptResponse> {
   const { closed, replyPromiseDays } = await withAttemptLock(pool, token, async (client, attempt) => {
-    if (attempt.status === "in_progress" && attempt.time_over) throw new TimedOut(await closeLocked(client, attempt, "system"));
+    if (attempt.status === "in_progress" && attempt.time_over) throw new TimedOut(await closeLocked(client, attempt, "system", webBaseUrl));
     if (attempt.status !== "in_progress") throw new DomainError(ERROR_CODES.ATTEMPT_CLOSED, undefined, CLOSED_ATTEMPT_MESSAGES);
-    const closed = await closeLocked(client, attempt, "candidate");
+    const closed = await closeLocked(client, attempt, "candidate", webBaseUrl);
     const replyPromiseDays = Number((await client.query("SELECT reply_promise_days FROM companies WHERE id = $1", [attempt.company_id])).rows[0].reply_promise_days);
     return { closed, replyPromiseDays };
   });

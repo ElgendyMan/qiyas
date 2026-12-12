@@ -52,7 +52,7 @@ const send: SendEmail = senderFor();
 
 async function tick(): Promise<void> {
   const invitations = await closeExpiredInvitations(pool);
-  const attempts = await closeExpiredAttempts(pool);
+  const attempts = await closeExpiredAttempts(pool, config.webBaseUrl);
   if (invitations || attempts) logger.info({ invitations, attempts }, "sweep closed expired");
   if (config.emailProvider !== "none") {
     const result = await processEmailQueue(pool, send);

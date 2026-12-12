@@ -17,6 +17,9 @@ import { testRoutes } from "../modules/tests/tests.routes.js";
 import { invitationRoutes } from "../modules/invitations/invitations.routes.js";
 import { linkRoutes } from "../modules/links/links.routes.js";
 import { attemptRoutes } from "../modules/attempts/attempts.routes.js";
+import { resultRoutes } from "../modules/results/results.routes.js";
+import { candidateRoutes } from "../modules/candidates/candidates.routes.js";
+import { fileRoutes } from "../modules/files/files.routes.js";
 
 export interface AppOptions {
   /** يتجاوز قيم البيئة (للاختبارات). */
@@ -103,8 +106,9 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       new RateLimitedError(errorBody(ERROR_CODES.RATE_LIMITED, { retryAfterSec: Math.ceil(Number(context.ttl) / 1000) })),
   });
 
-  // رفع الشعار بجسد خام (US-C18): png أو svg فقط، وحد المسار ميجابايت واحد
-  for (const mime of ["image/png", "image/svg+xml"]) {
+  // رفع الشعار بجسد خام (US-C18): png أو svg فقط، وحد المسار ميجابايت واحد.
+  // ورفع سيرة المتقدم كذلك (US-C16): PDF أو DOCX حتى 5 ميغابايت.
+  for (const mime of ["image/png", "image/svg+xml", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]) {
     app.addContentTypeParser(mime, { parseAs: "buffer" }, (_request, body, done) => done(null, body));
   }
 
@@ -147,7 +151,11 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   // المعلم الثالث: الدعوات والروابط ودخول المتقدم — /api/tests/{id}/invitations و/links، ثم /api/apply و/api/attempts (عامة بلا جلسة)
   await app.register(invitationRoutes, { prefix: "/api", webBaseUrl: config.webBaseUrl });
   await app.register(linkRoutes, { prefix: "/api", webBaseUrl: config.webBaseUrl });
-  await app.register(attemptRoutes, { prefix: "/api" });
+  await app.register(attemptRoutes, { prefix: "/api", webBaseUrl: config.webBaseUrl });
+  // المعلم الخامس: النتائج وخط القرار — المقارنة والتقرير وطابور المراجعة والكتم، ثم ملف المتقدم وسيرته، وتحميل الملفات برابط موقّع
+  await app.register(resultRoutes, { prefix: "/api" });
+  await app.register(candidateRoutes, { prefix: "/api", storageDir: config.storageDir, signedSecret: config.jwtSecret });
+  await app.register(fileRoutes, { prefix: "/api", storageDir: config.storageDir, signedSecret: config.jwtSecret });
 
   return app;
 }

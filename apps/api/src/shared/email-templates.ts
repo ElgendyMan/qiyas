@@ -94,12 +94,59 @@ function staffMail(payload: Payload, kind: "verify-email" | "password-reset" | "
     : { subject: `دعوة للانضمام إلى فريق «${company || "شركتك"}» على قياس`, body: `السلام عليك،\n\nأُضفت عضوًا في فريق «${company || "شركتك"}» على قياس. أنشئ كلمة مرورك من الرابط التالي — يعمل لمرة واحدة وصالح 7 أيام:\n${link}\n\nإن لم تكن تتوقع هذه الرسالة فتجاهلها.\n\nفريق قياس` };
 }
 
+/** إشعار التسليم (US-C11): يصل كل عضو غير مكتوم خلال دقيقة من إغلاق محاولة بتسليم متقدمها أو انتهاء وقتها. */
+function attemptSubmitted(payload: Payload): RenderedEmail {
+  const locale: Locale = payload.locale === "en" ? "en" : "ar";
+  const company = text(payload.company_name);
+  const test = text(payload.test_title);
+  const candidate = text(payload.candidate_name);
+  const attemptNo = text(payload.attempt_no);
+  const link = text(payload.link);
+  const timedOut = payload.closed_via === "system";
+  const final = payload.final === true;
+  const score = Number(payload.score_pct);
+  const scoreLine = final
+    ? Number.isFinite(score)
+      ? locale === "ar" ? `الدرجة النهائية: ${score}%` : `Final score: ${score}%`
+      : ""
+    : locale === "ar"
+      ? "الدرجة مبدئية حتى تكتمل مراجعة الإجابات المقالية."
+      : "The score is provisional until the essay answers are reviewed.";
+  const howLine = timedOut
+    ? locale === "ar" ? "انتهت مهلة المحاولة وسُلِّمت بما أُجيب عنه." : "The attempt's time ended and it was submitted with what was answered."
+    : locale === "ar" ? "سلّم المتقدم اختباره بنفسه." : "The candidate submitted the test themselves.";
+  const lines = [locale === "ar" ? `الاختبار: ${test}` : `Test: ${test}`, locale === "ar" ? `المتقدم: ${candidate}` : `Candidate: ${candidate}`, locale === "ar" ? `المحاولة رقم: ${attemptNo}` : `Attempt no.: ${attemptNo}`, howLine, ...(scoreLine ? [scoreLine] : [])];
+  if (locale === "en") {
+    return {
+      subject: `New submission in ${test} — ${company}`,
+      body: `Hello,
+
+A new submission arrived on Qiyas.
+
+${lines.join("\n")}
+${link ? `\nOpen the results page:\n${link}\n` : ""}
+${company} team`,
+    };
+  }
+  return {
+    subject: `تسليم جديد في «${test}» — ${company}`,
+    body: `السلام عليك،
+
+وصل تسليم جديد على قياس.
+
+${lines.join("\n")}
+${link ? `\nافتح صفحة النتائج:\n${link}\n` : ""}
+فريق ${company}`,
+  };
+}
+
 /** قوالب البريد المعروفة: اسم القالب → دالة تنتج الموضوع والنص من الحمولة (data) المخزنة في الطابور. */
 const TEMPLATES: Record<string, (payload: Payload) => RenderedEmail> = {
   "verify-email": (payload) => staffMail(payload, "verify-email"),
   "password-reset": (payload) => staffMail(payload, "password-reset"),
   "staff-invite": (payload) => staffMail(payload, "staff-invite"),
   invitation,
+  "attempt-submitted": attemptSubmitted,
 };
 
 /** بيانات بريد الدعوة كما تُخزَّن في حمولة الطابور وتُمرَّر للمعاينة. */
@@ -115,6 +162,19 @@ export interface InvitationEmailPayload {
   locale: Locale;
   candidate_name: string;
   reply_promise_days: number | string;
+}
+
+/** بيانات إشعار التسليم كما تُخزَّن في حمولة الطابور (US-C11). */
+export interface AttemptSubmittedEmailPayload {
+  locale: Locale;
+  company_name: string;
+  candidate_name: string;
+  test_title: string;
+  attempt_no: number | string;
+  final: boolean;
+  score_pct: number | null;
+  closed_via: "candidate" | "system";
+  link: string;
 }
 
 /** ينتج نص الرسالة؛ القالب المجهول يُرسل بياناته كما هي بدل تعليق الطابور على خطأ. */

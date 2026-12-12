@@ -1,7 +1,7 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 /** تخزين محلي للتطوير (الخطة 1.3: الإنتاج تخزين كائنات متوافق مع S3).
  * الصورة نفسها: مفتاح تخزين فريد وسجل في جدول files بملكية الشركة. */
@@ -22,13 +22,16 @@ export interface StoredFile {
   byte_size: number;
 }
 
-export async function storeFile(pool: Pool, input: StoreFileInput): Promise<StoredFile> {
+/** يقبل اتصالًا مستقلًا أو معاملة جارية: الرفع داخل معاملة صاحب الطلب (سيرة المتقدم US-C16). */
+type Db = Pool | PoolClient;
+
+export async function storeFile(db: Db, input: StoreFileInput): Promise<StoredFile> {
   const id = randomUUID();
   const storageKey = `${input.kind}/${input.companyId}/${id}`;
   const fullPath = join(input.storageDir, storageKey);
   await mkdir(dirname(fullPath), { recursive: true });
   await writeFile(fullPath, input.bytes);
-  const row = (await pool.query(
+  const row = (await db.query(
     `INSERT INTO files (id, company_id, kind, storage_key, byte_size, mime, original_filename, uploaded_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, storage_key, mime, byte_size`,
     [id, input.companyId, input.kind, storageKey, input.bytes.length, input.mime, input.originalFilename ?? null, input.uploadedBy],
@@ -36,8 +39,14 @@ export async function storeFile(pool: Pool, input: StoreFileInput): Promise<Stor
   return row;
 }
 
-export async function readFileBytes(pool: Pool, storageDir: string, fileId: string): Promise<{ bytes: Buffer; mime: string } | null> {
-  const row = (await pool.query("SELECT storage_key, mime FROM files WHERE id = $1 AND deleted_at IS NULL", [fileId])).rows[0];
+export async function readFileBytes(db: Db, storageDir: string, fileId: string): Promise<{ bytes: Buffer; mime: string; filename: string | null } | null> {
+  const row = (await db.query("SELECT storage_key, mime, original_filename FROM files WHERE id = $1 AND deleted_at IS NULL", [fileId])).rows[0];
   if (!row) return null;
-  return { bytes: await readFile(join(storageDir, row.storage_key)), mime: row.mime };
+  return { bytes: await readFile(join(storageDir, row.storage_key)), mime: row.mime, filename: row.original_filename ?? null };
+}
+
+/** يحذف ملفًا حذفًا ناعمًا: يُعلَّم في السجل فلا يُقرأ بعدها، وتُمحى بايتاته من التخزين. */
+export async function deleteFile(db: Db, storageDir: string, fileId: string): Promise<void> {
+  const row = (await db.query("UPDATE files SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING storage_key", [fileId])).rows[0];
+  if (row) await rm(join(storageDir, row.storage_key), { force: true });
 }

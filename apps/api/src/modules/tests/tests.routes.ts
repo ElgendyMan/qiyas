@@ -6,6 +6,7 @@ import {
   archiveTest,
   copyTest,
   createTest,
+  deleteTest,
   getTest,
   listTemplates,
   listTests,
@@ -56,4 +57,9 @@ export const testRoutes: FastifyPluginAsync = async (app) => {
     reply.status(201);
     return test;
   });
+
+  // الحذف النهائي لاختبار مؤرشف (المالك وحده — مصفوفة الصلاحيات و9.4)
+  app.delete("/tests/:id", { preHandler: [app.authenticate, requireRole("owner"), requireActiveCompany] }, async (request) =>
+    deleteTest(app.pgPool!, actor(request), id(request)),
+  );
 };

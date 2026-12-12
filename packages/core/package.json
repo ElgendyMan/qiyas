@@ -8,7 +8,9 @@
     "./consent": "./src/consent.ts",
     "./questions": "./src/questions.ts",
     "./tests": "./src/tests.ts",
-    "./ids": "./src/ids.ts"
+    "./ids": "./src/ids.ts",
+    "./csv": "./src/csv.ts",
+    "./stages": "./src/stages.ts"
   },
   "dependencies": {
     "@qiyas/contracts": "workspace:*"

@@ -18,6 +18,8 @@ export interface ApiCall {
 export interface ApiReply {
   status?: number;
   body: unknown;
+  /** ترويسات الاستجابة كما تقرؤها الصفحات (وقت الخادم مثلًا). */
+  headers?: Record<string, string>;
 }
 
 /** خطأ بالصيغة الموحدة للواجهة (كما يرسله الخادم). */
@@ -41,8 +43,9 @@ export function mockApi(handler: (call: ApiCall) => ApiReply | Promise<ApiReply 
     const reply = await handler(call);
     if (!reply) throw new Error(`نداء واجهة غير متوقع: ${call.method} ${url.pathname}${url.search}`);
     const status = reply.status ?? 200;
-    // بلا Response العالمية: عميل الواجهة يقرأ ok وjson فقط
-    return { ok: status < 400, status, json: async () => reply.body };
+    // بلا Response العالمية: عميل الواجهة يقرأ ok وjson وheaders.get فقط
+    const headers = reply.headers ?? {};
+    return { ok: status < 400, status, json: async () => reply.body, headers: { get: (name: string) => headers[name.toLowerCase()] ?? null } };
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;

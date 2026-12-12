@@ -27,13 +27,14 @@ export async function closeExpiredInvitations(pool: Pool): Promise<number> {
 /**
  * المحاولات الجارية التي فات وقتها تُغلق بسبب النظام (closed_via = 'system') بما أُجيب وتُصحح (القاعدة 1 والقاعدة 6).
  * كل محاولة تُغلق بمعاملتها لتصحيحها — أقدمها الفائتة أولًا؛ وما جاوز دفعة الدورة يُغلق في التالية.
+ * webBaseUrl يصل رابط لوحة النتائج إلى بريد إشعار التسليم (US-C11).
  */
-export async function closeExpiredAttempts(pool: Pool): Promise<number> {
+export async function closeExpiredAttempts(pool: Pool, webBaseUrl = ""): Promise<number> {
   const ids = (await pool.query("SELECT id FROM attempts WHERE status = 'in_progress' AND expires_at <= now() ORDER BY expires_at LIMIT 200")).rows.map(
     (row) => row.id as string,
   );
   let closed = 0;
-  for (const id of ids) if (await closeExpiredAttempt(pool, id)) closed += 1;
+  for (const id of ids) if (await closeExpiredAttempt(pool, id, webBaseUrl)) closed += 1;
   return closed;
 }
 

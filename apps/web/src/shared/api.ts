@@ -6,10 +6,16 @@ import type {
   AttemptEventResponse,
   AttemptEventTypeName,
   AttemptState,
+  CandidateProfile,
+  CandidateReport,
+  ComparisonRow,
   CompanySettings,
   CreateLinkRequest,
   CreateTestRequest,
   CreatedLink,
+  CvUploadResponse,
+  CvUrlResponse,
+  DeletedResponse,
   InviteMemberResponse,
   InvitationListQuery,
   InvitationListResponse,
@@ -18,16 +24,21 @@ import type {
   LinkSummary,
   LoginResponse,
   MeResponse,
+  NotificationMuteResponse,
   QuestionListQuery,
   QuestionListResponse,
   QuestionShape,
   QuestionView,
   RegisterResponse,
   ResendInvitationResponse,
+  ReviewGradeResponse,
+  ReviewQueueItem,
   SaveAnswerRequest,
   SaveAnswerResponse,
   SendInvitationsRequest,
   SendInvitationsResponse,
+  StageChangeRequest,
+  StageChangeResponse,
   StartAttemptRequest,
   StartAttemptResponse,
   SubmitAttemptResponse,
@@ -115,6 +126,8 @@ export const testApi = {
   publish: (id: string) => api<TestDetail>(`/tests/${id}/publish`, { method: "POST", json: {} }),
   archive: (id: string) => api<TestDetail>(`/tests/${id}/archive`, { method: "POST", json: {} }),
   copy: (id: string) => api<TestDetail>(`/tests/${id}/copy`, { method: "POST", json: {} }),
+  // الحذف النهائي لاختبار مؤرشف (المالك وحده — المعلم الخامس)
+  remove: (id: string) => api<DeletedResponse>(`/tests/${id}`, { method: "DELETE" }),
 };
 
 /** الدعوات والروابط العامة (US-C9 وUS-C10) — للمالك ومسؤول الموارد؛ لغة الرسالة اختيارية وإلا فالافتراضية للشركة. */
@@ -142,4 +155,52 @@ export const candidateApi = {
   saveAnswer: (token: string, questionId: string, json: SaveAnswerRequest) =>
     api<SaveAnswerResponse>(`/attempts/${encodeURIComponent(token)}/answers/${encodeURIComponent(questionId)}`, { method: "PUT", json }),
   submit: (token: string) => api<SubmitAttemptResponse>(`/attempts/${encodeURIComponent(token)}/submit`, { json: {} }),
+};
+
+/** نتائج المعلم الخامس: المقارنة ولوحة المتابعة (US-C11 وUS-C14) — مع الجسد ترويستان: وقت الخادم
+ * يحسب به العميل انحراف ساعته فيعرض الوقت المتبقي تقديريًا، وحالة الكتم للعضو الحالي. */
+async function comparisonOf(testId: string): Promise<{ rows: ComparisonRow[]; serverTime: string; muted: boolean }> {
+  const res = await fetch(`/api/tests/${testId}/attempts`, { credentials: "include" });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (body?.error) throw new ApiClientError(body.error);
+    throw new ApiClientError({ code: "INTERNAL", message_ar: "حدث خطأ غير متوقع.", message_en: "An unexpected error occurred." });
+  }
+  return {
+    rows: (body ?? []) as ComparisonRow[],
+    serverTime: res.headers.get("x-server-time") ?? new Date().toISOString(),
+    muted: res.headers.get("x-notification-muted") === "1",
+  };
+}
+
+/** النتائج والمراجعة (US-C11 إلى US-C14) — للمالك ومسؤول الموارد. */
+export const resultsApi = {
+  comparison: comparisonOf,
+  report: (attemptId: string) => api<CandidateReport>(`/attempts/${attemptId}/report`),
+  queue: () => api<ReviewQueueItem[]>("/reviews/queue"),
+  grade: (answerId: string, pointsEarned: number) =>
+    api<ReviewGradeResponse>(`/answers/${answerId}/review`, { method: "PATCH", json: { points_earned: pointsEarned } }),
+  setMute: (testId: string, muted: boolean) => api<NotificationMuteResponse>(`/tests/${testId}/notification-mute`, { method: "PATCH", json: { muted } }),
+};
+
+/** ملف المتقدم وخط القرار (US-C15 وUS-C16) — للمالك ومسؤول الموارد؛ الحذف النهائي للمالك وحده. */
+export const applicantApi = {
+  profile: (candidateId: string) => api<CandidateProfile>(`/candidates/${candidateId}`),
+  stage: (candidateId: string, json: StageChangeRequest) => api<StageChangeResponse>(`/candidates/${candidateId}/stage`, { method: "PATCH", json }),
+  uploadCv: async (candidateId: string, file: File) => {
+    const reply = await fetch(`/api/candidates/${candidateId}/cv?filename=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "content-type": file.type },
+      body: file,
+    });
+    const body = await reply.json().catch(() => null);
+    if (!reply.ok) {
+      if (body?.error) throw new ApiClientError(body.error);
+      throw new ApiClientError({ code: "INTERNAL", message_ar: "حدث خطأ غير متوقع.", message_en: "An unexpected error occurred." });
+    }
+    return body as CvUploadResponse;
+  },
+  cvUrl: (candidateId: string) => api<CvUrlResponse>(`/candidates/${candidateId}/cv-url`),
+  remove: (candidateId: string) => api<DeletedResponse>(`/candidates/${candidateId}`, { method: "DELETE" }),
 };

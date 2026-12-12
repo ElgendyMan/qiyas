@@ -298,6 +298,11 @@ export function TestsPage() {
                           <button type="button" onClick={() => navigate(`/tests/${test.id}`)} className={BUTTON}>
                             {t("tests.open")}
                           </button>
+                          {test.status !== "draft" ? (
+                            <button type="button" onClick={() => navigate(`/tests/${test.id}/results`)} className={BUTTON}>
+                              {t("tests.results")}
+                            </button>
+                          ) : null}
                           {test.status === "published" ? (
                             <button type="button" disabled={busy !== null} onClick={() => void act(test, "archive")} className={BUTTON}>
                               {t("tests.archive")}

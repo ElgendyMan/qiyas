@@ -26,6 +26,8 @@ export const ERROR_CODES = {
   ATTEMPTS_EXCEEDED: "ATTEMPTS_EXCEEDED",
   ATTEMPT_EXPIRED: "ATTEMPT_EXPIRED",
   ATTEMPT_CLOSED: "ATTEMPT_CLOSED",
+  // المعلم الخامس: مراجعة الإجابات المقالية
+  ALREADY_REVIEWED: "ALREADY_REVIEWED",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
@@ -137,6 +139,10 @@ export const ERROR_MESSAGES: Record<ErrorCode, { ar: string; en: string }> = {
     ar: "هذه المحاولة مغلقة؛ لا تُقبل عليها إشارات جديدة.",
     en: "This attempt is closed; new signals are not accepted on it.",
   },
+  ALREADY_REVIEWED: {
+    ar: "هذه الإجابة مصحَّحة أو ليست معلَّقة للمراجعة.",
+    en: "This answer is already reviewed or is not awaiting review.",
+  },
 };
 
 /** حالة HTTP الموافقة لكل كود — مرجع واحد للمسارات ومعالج الأخطاء. */
@@ -166,6 +172,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   ATTEMPTS_EXCEEDED: 409,
   ATTEMPT_EXPIRED: 410,
   ATTEMPT_CLOSED: 409,
+  ALREADY_REVIEWED: 409,
 };
 
 export function errorBody(code: ErrorCode, details?: unknown): ApiErrorBody {

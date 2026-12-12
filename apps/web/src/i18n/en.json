@@ -12,7 +12,8 @@
   },
   "nav": {
     "questions": "Questions",
-    "tests": "Tests"
+    "tests": "Tests",
+    "reviews": "Reviews"
   },
   "lang": {
     "switch": "العربية"
@@ -194,7 +195,8 @@
     "colQuestions": "Questions",
     "colDuration": "Duration",
     "colPoints": "Points",
-    "colUpdated": "Last updated"
+    "colUpdated": "Last updated",
+    "results": "Results"
   },
   "builder": {
     "rules": "Test rules",
@@ -472,5 +474,129 @@
     "backToFullscreen": "Return to full screen",
     "dismiss": "Got it",
     "copyBlocked": "Copy and paste are disabled during the test."
+  },
+  "results": {
+    "title": "Monitoring & results",
+    "refresh": "Refresh",
+    "muteAction": "Mute this test's notifications",
+    "unmuteAction": "Unmute notifications",
+    "muted": "You will not receive submission notifications for this test.",
+    "unmuted": "You will receive submission notifications for this test.",
+    "exportCsv": "Export CSV",
+    "counters": "Counters",
+    "counter": {
+      "notStarted": "Not started",
+      "running": "In progress",
+      "finished": "Finished"
+    },
+    "updatedAt": "Last updated",
+    "passingOnly": "Passing only",
+    "stageFilter": "Stage",
+    "allStages": "All stages",
+    "final": "Final",
+    "provisional": "Provisional",
+    "noAttempt": "No attempt yet",
+    "passed": "Passed",
+    "failed": "Failed",
+    "pending": "Pending",
+    "running": "Attempt in progress (#{no})",
+    "remaining": "Remaining",
+    "actions": "Actions",
+    "report": "Report",
+    "profile": "Candidate profile",
+    "points": "points",
+    "empty": "No candidates match these filters.",
+    "deleteZone": "Archived test: the owner can permanently delete it with everything it holds.",
+    "deleteTest": "Delete test permanently",
+    "deleteConfirm": "Permanently delete “{title}”? Its attempts, answers, invitations and links will be erased and cannot be recovered.",
+    "stage": {
+      "new": "New",
+      "tested": "Tested",
+      "interview": "Interview",
+      "accepted": "Accepted",
+      "rejected": "Rejected"
+    },
+    "csv": {
+      "name": "Name",
+      "email": "Email",
+      "score": "Score %",
+      "scoreState": "Score state",
+      "result": "Result",
+      "stage": "Stage",
+      "submitted": "Submitted at",
+      "switches": "Page leaves"
+    }
+  },
+  "report": {
+    "title": "Candidate report",
+    "attemptNo": "Attempt #{no}",
+    "summary": "Summary",
+    "threshold": "Pass threshold: {pct}%",
+    "status": {
+      "in_progress": "In progress",
+      "submitted": "Submitted, awaiting review",
+      "expired": "Time expired",
+      "graded": "Graded"
+    },
+    "closedVia": {
+      "candidate": "submitted by the candidate",
+      "system": "closed by the system"
+    },
+    "signals": "Session signals",
+    "leavesNone": "Did not leave the test page.",
+    "leaves": "Left the test page {count} time(s).",
+    "signal": {
+      "fullscreen_exit": "Left full screen at {time}."
+    },
+    "questions": "Questions",
+    "question": "Question",
+    "answer": "Candidate's answer",
+    "correct": "Correct answer",
+    "outcome": "Outcome",
+    "manualReview": "Manual review",
+    "notReviewedYet": "Not reviewed yet",
+    "noAnswer": "No answer",
+    "notes": "Team notes",
+    "openCv": "Open CV",
+    "cvOpened": "The CV link opened; valid for 15 minutes."
+  },
+  "reviews": {
+    "title": "Essay review queue",
+    "refresh": "Refresh",
+    "empty": "No essay answers awaiting review.",
+    "grade": "Grade",
+    "outOf": "out of {points}",
+    "save": "Save review",
+    "gradeRange": "The grade is between 0 and the question's points, with at most two decimals.",
+    "stillProvisional": "Review saved; the score is still provisional: {score}%.",
+    "becameFinal": "The attempt's review is complete: final score {score}% — {passed}."
+  },
+  "applicant": {
+    "stage": "Stage",
+    "since": "Candidate since",
+    "moveStage": "Move stage",
+    "toStage": "To",
+    "note": "Note",
+    "notePlaceholder": "A note kept with the move in the timeline",
+    "noteRequired": "A note is required when accepting or rejecting.",
+    "noteRule": "A note is required for accept/reject and optional otherwise.",
+    "move": "Move",
+    "moved": "Candidate moved to “{stage}”.",
+    "cv": "CV",
+    "noCv": "No CV uploaded yet.",
+    "uploadCv": "Upload CV (PDF or DOCX)",
+    "cvHint": "PDF or DOCX up to 5 MB; the temporary link expires after 15 minutes.",
+    "cvType": "The CV must be a PDF or DOCX file.",
+    "cvSize": "The file must be at most 5 MB.",
+    "cvUploaded": "CV “{name}” uploaded.",
+    "openCv": "Open CV",
+    "cvOpened": "The CV link opened; valid for 15 minutes.",
+    "attempts": "Attempts",
+    "attemptShort": "Status",
+    "test": "Test",
+    "noAttempts": "No attempts yet.",
+    "timeline": "Timeline",
+    "delete": "Delete candidate permanently",
+    "deleteConfirm": "Permanently delete “{name}” with all their attempts and CV? This enacts a data-deletion request (privacy 9.4) and cannot be undone."
   }
 }

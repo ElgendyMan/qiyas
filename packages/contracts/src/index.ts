@@ -6,3 +6,4 @@ export * from "./questions.js";
 export * from "./tests.js";
 export * from "./sharing.js";
 export * from "./attempt.js";
+export * from "./results.js";

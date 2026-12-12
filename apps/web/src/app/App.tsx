@@ -16,6 +16,10 @@ import { WaitingScreen } from "../features/company/WaitingScreen.js";
 import { QuestionFormPage } from "../features/questions/QuestionFormPage.js";
 import { QuestionsPage } from "../features/questions/QuestionsPage.js";
 import { SharingPage } from "../features/sharing/SharingPage.js";
+import { CandidatePage } from "../features/results/CandidatePage.js";
+import { ReportPage } from "../features/results/ReportPage.js";
+import { ResultsPage } from "../features/results/ResultsPage.js";
+import { ReviewQueuePage } from "../features/results/ReviewQueuePage.js";
 import { TestBuilderPage } from "../features/tests/TestBuilderPage.js";
 import { TestsPage } from "../features/tests/TestsPage.js";
 
@@ -92,8 +96,18 @@ export function App() {
     // الدعوات والروابط تُدار من صفحة الاختبار (US-C9 وUS-C10) — قبل قاعدة `/tests/:id`
     const share = matchPath("/tests/:id/share", route.path);
     if (share) return <SharingPage key={route.path} id={share.id} />;
+    // متابعة ونتائج الاختبار (US-C11 وUS-C14) — قبل قاعدة `/tests/:id` كذلك
+    const results = matchPath("/tests/:id/results", route.path);
+    if (results) return <ResultsPage key={route.path} id={results.id} role={me.role} />;
     const openTest = matchPath("/tests/:id", route.path);
     if (openTest) return <TestBuilderPage key={route.path} id={openTest.id} />;
+
+    // المعلم الخامس: التقرير التفصيلي وطابور المراجعة المقالية وملف المتقدم وخط القرار
+    const attemptReport = matchPath("/attempts/:id/report", route.path);
+    if (attemptReport) return <ReportPage key={route.path} id={attemptReport.id} />;
+    if (route.path === "/reviews") return <ReviewQueuePage key={route.path} />;
+    const applicant = matchPath("/candidates/:id", route.path);
+    if (applicant) return <CandidatePage key={route.path} id={applicant.id} role={me.role} />;
 
     if (route.path === "/team" && me.role === "owner") return <TeamPage />;
     if (route.path === "/settings" && me.role === "owner") return <SettingsPage />;
@@ -136,6 +150,7 @@ export function App() {
                 <>
                   {navButton("/questions", t("nav.questions"))}
                   {navButton("/tests", t("nav.tests"))}
+                  {navButton("/reviews", t("nav.reviews"))}
                 </>
               ) : null}
               {me.role === "owner" && me.company.status === "active" ? (

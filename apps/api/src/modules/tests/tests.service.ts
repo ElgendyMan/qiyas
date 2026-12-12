@@ -9,6 +9,7 @@ import type { Pool, PoolClient, QueryResultRow } from "pg";
 import {
   ERROR_CODES,
   type CreateTestRequest,
+  type DeletedResponse,
   type FieldIssue,
   type JobTemplateSummary,
   type QuestionShape,
@@ -431,6 +432,48 @@ export async function archiveTest(pool: Pool, actor: Actor, testId: string): Pro
       meta: { paused_links: links.rowCount ?? 0, expired_invitations: invitations.rowCount ?? 0 },
     });
     return loadTestDetail(client, actor.companyId, testId);
+  });
+}
+
+/**
+ * الحذف النهائي لاختبار مؤرشف (المالك وحده — مصفوفة الصلاحيات): يسجَّل في التدقيق قبل الحذف،
+ * ثم تُمحى محاولاته وإجاباته ودعواته وروابطه وكتم إشعاراته وأسئلته؛ والمتقدمون أنفسهم باقون
+ * لاختباراتهم الأخرى وملفاتهم. الحذف على غير المؤرشف مرفوض (TEST_STATE_INVALID).
+ */
+export async function deleteTest(pool: Pool, actor: Actor, testId: string): Promise<DeletedResponse> {
+  return inTransaction(pool, async (client) => {
+    const current = await lockTest(client, actor.companyId, testId);
+    if (current.status !== "archived") {
+      throw new DomainError(ERROR_CODES.TEST_STATE_INVALID, { reason: "not_archived", status: current.status });
+    }
+    const counts = (
+      await client.query(
+        `SELECT (SELECT count(*)::int FROM attempts a WHERE a.company_id = $1 AND a.test_id = $2) AS attempts,
+                (SELECT count(*)::int FROM invitations i WHERE i.company_id = $1 AND i.test_id = $2) AS invitations`,
+        [actor.companyId, testId],
+      )
+    ).rows[0];
+    await audit(client, {
+      companyId: actor.companyId,
+      actorType: "staff",
+      actorId: actor.actorId,
+      action: "test.delete",
+      entity: "test",
+      entityId: testId,
+      meta: { attempt_count: counts.attempts, invitation_count: counts.invitations },
+    });
+    await client.query(
+      `DELETE FROM attempt_answers WHERE company_id = $1 AND attempt_id IN
+         (SELECT id FROM attempts WHERE company_id = $1 AND test_id = $2)`,
+      [actor.companyId, testId],
+    );
+    await client.query("DELETE FROM attempts WHERE company_id = $1 AND test_id = $2", [actor.companyId, testId]);
+    await client.query("DELETE FROM invitations WHERE company_id = $1 AND test_id = $2", [actor.companyId, testId]);
+    await client.query("DELETE FROM test_links WHERE company_id = $1 AND test_id = $2", [actor.companyId, testId]);
+    await client.query("DELETE FROM test_notification_mutes WHERE company_id = $1 AND test_id = $2", [actor.companyId, testId]);
+    await client.query("DELETE FROM test_questions WHERE company_id = $1 AND test_id = $2", [actor.companyId, testId]);
+    await client.query("DELETE FROM tests WHERE company_id = $1 AND id = $2", [actor.companyId, testId]);
+    return { id: testId, deleted: true as const };
   });
 }
 
