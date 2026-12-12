@@ -14,6 +14,7 @@ import {
   type ApplyIdentity,
   type ApplyIdentityRequest,
   type ApplyIntro,
+  type AttemptClosure,
   type AttemptEventResponse,
   type AttemptEventTypeName,
   type AttemptQuestion,
@@ -22,10 +23,14 @@ import {
   type AttemptTestInfo,
   type EntryClosedDetails,
   type EntryClosedReason,
+  type SaveAnswerRequest,
+  type SaveAnswerResponse,
+  type SavedAnswer,
   type StartAttemptRequest,
   type StartAttemptResponse,
+  type SubmitAttemptResponse,
 } from "@qiyas/contracts";
-import { CONSENT_TEXT, generateToken, hashToken, shuffled } from "@qiyas/core";
+import { CONSENT_TEXT, ESSAY_MAX_ANSWER_CHARS, generateToken, gradeAttempt, hashToken, shuffled } from "@qiyas/core";
 import { DomainError } from "../../shared/domain-error.js";
 import { fieldError } from "../../shared/field-error.js";
 import { inTransaction } from "../../shared/transaction.js";
@@ -414,55 +419,198 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
   });
 }
 
+/** بيانات المحاولة التي يحتاجها الإغلاق والتصحيح — كما تُقرأ من رمزها. */
+interface AttemptRow extends QueryResultRow {
+  id: string;
+  company_id: string;
+  test_id: string;
+  invitation_id: string | null;
+  question_order: string[];
+  status: AttemptStatusName;
+  time_over: boolean;
+}
+
+/** بيانات المحاولة التي يحتاجها الإغلاق والتصحيح — كما تُقرأ من رمزها. */
+interface AttemptRow extends QueryResultRow {
+  id: string;
+  company_id: string;
+  test_id: string;
+  invitation_id: string | null;
+  question_order: string[];
+  status: AttemptStatusName;
+  time_over: boolean;
+}
+
 /** يقرأ المحاولة من رمزها — رمز مجهول = 404. */
-async function loadAttempt(db: Db, token: string, lock = false): Promise<QueryResultRow> {
+async function loadAttempt(db: Db, token: string, lock = false): Promise<AttemptRow> {
   if (!TOKEN_PATTERN.test(token)) throw new DomainError(ERROR_CODES.NOT_FOUND);
   const attempt = (
     await db.query(
-      `SELECT id, status, (expires_at <= now()) AS time_over
+      `SELECT id, company_id, test_id, invitation_id, question_order, status, (expires_at <= now()) AS time_over
          FROM attempts WHERE token_hash = $1${lock ? " FOR UPDATE" : ""}`,
       [hashToken(token)],
     )
   ).rows[0];
   if (!attempt) throw new DomainError(ERROR_CODES.NOT_FOUND);
-  return attempt;
+  return attempt as AttemptRow;
 }
 
-/** إغلاق محاولة فات وقتها بسبب النظام بما أُجيب عليه (القاعدة 1) — كما يفعل العامل الخلفي. */
-async function closeTimedOut(db: Db, attemptId: string): Promise<void> {
-  await db.query("UPDATE attempts SET status = 'expired', closed_via = 'system', submitted_at = now(), updated_at = now() WHERE id = $1 AND status = 'in_progress'", [attemptId]);
+/** ما نتج عن إغلاق المحاولة: وقت الإغلاق، ونتيجة التصحيح الموضوعي. */
+interface ClosedAttempt {
+  submitted_at: string;
+  /** نهائية بلا مقالي ينتظر مراجعة؛ وإلا مبدئية (القاعدة 6). */
+  outcome: "graded" | "pending_review";
+  score_pct: number | null;
+  passed: boolean | null;
+  auto_score_pct: number;
 }
 
-/** حالة المحاولة كما يراها المتقدم: الأسئلة بترتيب المحاولة، بلا الإجابة الصحيحة ولا وسم الناقص (القاعدة 9). */
+/** شكل اللقطة المجمدة كما يحتاجه التصحيح: زائدًا الإجابة الصحيحة (لا تخرج هذه إلى المتقدم — القاعدة 9). */
+type GradeSnapshot = AttemptQuestion & { correct_answer: string | boolean | null };
+
+/** أسئلة المحاولة بترتيبها المحفوظ: نقاطها ولقطاتها المجمدة (القاعدة 5) — لا شيء من خارج المحاولة. */
+async function orderedQuestions(db: Db, companyId: string, questionOrder: string[]) {
+  const rows = (await db.query("SELECT id, points, snapshot FROM test_questions WHERE company_id = $1 AND id = ANY($2::uuid[])", [companyId, questionOrder])).rows;
+  const byId = new Map(rows.map((row) => [row.id as string, row]));
+  return questionOrder.flatMap((id) => {
+    const row = byId.get(id);
+    return row ? [row] : [];
+  });
+}
+
+/**
+ * يغلق محاولة قُفل صفها (FOR UPDATE) ويصحح ما أُجيب — بالتسليم أو بانتهاء الوقت (القاعدة 1 والقاعدة 6):
+ * الموضوعي يُصحح فورًا، والمقال ينتظر مراجعة بشرية. بلا مقالي منتظر تصبح الحالة graded بدرجتها النهائية
+ * وقرار النجاح عند عتبة الاختبار؛ وإلا تبقى submitted/expired على من أغلقها إلى أن تكتمل المراجعة.
+ */
+async function closeLocked(client: PoolClient, attempt: AttemptRow, via: "candidate" | "system"): Promise<ClosedAttempt> {
+  const questions = await orderedQuestions(client, attempt.company_id, attempt.question_order);
+  const saved = new Map(
+    (await client.query("SELECT test_question_id, answer FROM attempt_answers WHERE company_id = $1 AND attempt_id = $2", [attempt.company_id, attempt.id])).rows.map(
+      (row) => [row.test_question_id as string, row.answer as unknown],
+    ),
+  );
+  const grade = gradeAttempt(
+    questions.map((row) => {
+      const snapshot = row.snapshot as GradeSnapshot;
+      return { id: row.id as string, type: snapshot.type, options: snapshot.options, correct_answer: snapshot.correct_answer, points: Number(row.points) };
+    }),
+    saved,
+  );
+  // نتيجة كل إجابة محفوظة تُثبَّت بجانبها: يستقر عليها تقرير المعلم الخامس
+  for (const [questionId, result] of Object.entries(grade.answers)) {
+    await client.query(
+      `UPDATE attempt_answers SET is_correct = $3, points_earned = $4, needs_manual_review = $5, updated_at = now()
+        WHERE company_id = $1 AND attempt_id = $2 AND test_question_id = $6`,
+      [attempt.company_id, attempt.id, result.is_correct, result.points_earned, result.needs_manual_review, questionId],
+    );
+  }
+  const finalScore = grade.score_pct;
+  let passed: boolean | null = null;
+  if (finalScore !== null) {
+    const threshold = Number((await client.query("SELECT pass_threshold_pct FROM tests WHERE company_id = $1 AND id = $2", [attempt.company_id, attempt.test_id])).rows[0].pass_threshold_pct);
+    passed = finalScore >= threshold;
+  }
+  const closed = await client.query(
+    `UPDATE attempts SET status = $2, closed_via = $3, submitted_at = now(), updated_at = now()${finalScore !== null ? ", final_score_pct = $4, is_passed = $5" : ""}
+      WHERE id = $1 AND status = 'in_progress' RETURNING submitted_at`,
+    finalScore !== null ? [attempt.id, "graded", via, finalScore, passed] : [attempt.id, via === "candidate" ? "submitted" : "expired", via],
+  );
+  if (!closed.rows[0]) throw new Error("The attempt is no longer in progress");
+  // الدعوة «أنهى»: متقدمها سلّم أو انتهى وقته — ولو فات صلاحية رابطها بعد بدء محاولته
+  if (attempt.invitation_id) {
+    await client.query("UPDATE invitations SET status = 'completed' WHERE company_id = $1 AND id = $2 AND status <> 'completed'", [attempt.company_id, attempt.invitation_id]);
+  }
+  return {
+    submitted_at: new Date(closed.rows[0].submitted_at).toISOString(),
+    outcome: finalScore !== null ? "graded" : "pending_review",
+    score_pct: finalScore,
+    passed,
+    auto_score_pct: grade.auto_score_pct,
+  };
+}
+
+/** محاولة جارة فات وقتها: يغلقها العامل الخلفي أو أي طلب يقرأها، بسبب النظام، بما أُجيب — إن لم تُغلق قبلًا. */
+export async function closeExpiredAttempt(pool: Pool, attemptId: string): Promise<ClosedAttempt | null> {
+  return inTransaction(pool, async (client) => {
+    const row = (
+      await client.query(
+        `SELECT id, company_id, test_id, invitation_id, question_order, status, (expires_at <= now()) AS time_over
+           FROM attempts WHERE id = $1 AND status = 'in_progress' AND expires_at <= now() FOR UPDATE`,
+        [attemptId],
+      )
+    ).rows[0];
+    if (!row) return null;
+    return closeLocked(client, row as AttemptRow, "system");
+  });
+}
+
+/** داخل معاملة مقفولة: المحاولة فات وقتها — أُغلق إغلاقًا يجب أن يثبت مع رفض الطلب بـ410 (القاعدة 1). */
+class TimedOut extends Error {
+  constructor(readonly closed: ClosedAttempt) {
+    super("attempt timed out");
+  }
+}
+
+/**
+ * يفتح معاملة ويقفل صف المحاولة حتى تنتهي: الحفظ والتسليم والإشارة تتسلسل على المحاولة الواحدة
+ * ومع العامل الخلفي. وما أغلق بسبب الوقت يُثبَّت قبل رمي 410 — فلا يمحوه تراجع المعاملة.
+ */
+async function withAttemptLock<T>(pool: Pool, token: string, fn: (client: PoolClient, attempt: AttemptRow) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  let committed = false;
+  try {
+    await client.query("BEGIN");
+    const attempt = await loadAttempt(client, token, true);
+    let result: T;
+    try {
+      result = await fn(client, attempt);
+    } catch (error) {
+      if (!(error instanceof TimedOut)) throw error;
+      await client.query("COMMIT");
+      committed = true;
+      throw new DomainError(ERROR_CODES.ATTEMPT_EXPIRED);
+    }
+    await client.query("COMMIT");
+    committed = true;
+    return result;
+  } catch (error) {
+    if (!committed) await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * حالة المحاولة كما يراها المتقدم: الأسئلة بترتيب المحاولة بلا الإجابة الصحيحة ولا وسم الناقص (القاعدة 9)،
+ * وإجاباته المحفوظة لاستكمالها (US-R6)؛ والوقت من ساعة الخادم، وما فات وقته يُغلق هنا بما أُجيب ثم 410.
+ */
 export async function attemptState(pool: Pool, token: string): Promise<AttemptState> {
   const attempt = await loadAttempt(pool, token);
   if (attempt.status === "in_progress" && attempt.time_over) {
-    await closeTimedOut(pool, attempt.id);
+    await closeExpiredAttempt(pool, attempt.id);
     throw new DomainError(ERROR_CODES.ATTEMPT_EXPIRED);
   }
   const row = (
     await pool.query(
-      `SELECT a.id, a.company_id, a.status, a.attempt_no, a.locale, a.question_order, a.started_at, a.expires_at, a.submitted_at, a.consent_text,
-              t.title_ar, t.title_en, t.duration_min, now() AS server_time
-         FROM attempts a JOIN tests t ON t.company_id = a.company_id AND t.id = a.test_id
+      `SELECT a.company_id, a.status, a.closed_via, a.attempt_no, a.locale, a.question_order, a.started_at, a.expires_at, a.submitted_at, a.consent_text,
+              t.title_ar, t.title_en, t.duration_min, c.reply_promise_days, now() AS server_time,
+              EXISTS (SELECT 1 FROM attempt_answers aa
+                       WHERE aa.company_id = a.company_id AND aa.attempt_id = a.id AND aa.needs_manual_review AND aa.reviewed_at IS NULL) AS pending_review
+         FROM attempts a
+         JOIN tests t ON t.company_id = a.company_id AND t.id = a.test_id
+         JOIN companies c ON c.id = a.company_id
         WHERE a.id = $1`,
       [attempt.id],
     )
   ).rows[0];
-  const questions = (
-    await pool.query("SELECT id, points, snapshot FROM test_questions WHERE company_id = $1 AND id = ANY($2::uuid[])", [
-      row.company_id,
-      row.question_order,
-    ])
-  ).rows;
-  const byId = new Map(questions.map((question) => [question.id, question]));
-  const list: AttemptQuestion[] = [];
-  (row.question_order as string[]).forEach((id, index) => {
-    const question = byId.get(id);
-    if (!question) return;
+  const questions = await orderedQuestions(pool, row.company_id, row.question_order as string[]);
+  const saved = (await pool.query("SELECT test_question_id, answer, updated_at FROM attempt_answers WHERE company_id = $1 AND attempt_id = $2", [row.company_id, attempt.id])).rows;
+  const list: AttemptQuestion[] = questions.map((question, index) => {
     const snapshot = question.snapshot as AttemptQuestion;
-    list.push({
-      id,
+    return {
+      id: question.id as string,
       position: index + 1,
       type: snapshot.type,
       title_ar: snapshot.title_ar,
@@ -470,7 +618,7 @@ export async function attemptState(pool: Pool, token: string): Promise<AttemptSt
       options: snapshot.options,
       max_answer_chars: snapshot.max_answer_chars,
       points: Number(question.points),
-    });
+    };
   });
   return {
     status: row.status as AttemptStatusName,
@@ -482,24 +630,24 @@ export async function attemptState(pool: Pool, token: string): Promise<AttemptSt
     server_time: new Date(row.server_time).toISOString(),
     expires_at: new Date(row.expires_at).toISOString(),
     submitted_at: row.submitted_at ? new Date(row.submitted_at).toISOString() : null,
+    reply_promise_days: Number(row.reply_promise_days),
+    answers: saved.map((answer) => ({
+      question_id: answer.test_question_id as string,
+      answer: typeof answer.answer === "string" || typeof answer.answer === "boolean" ? answer.answer : null,
+      saved_at: new Date(answer.updated_at).toISOString(),
+    })),
+    // المحاولة المفتوحة لا نتيجة لها؛ والمغلقة: من أغلقها ونتيجة تصحيحها الموضوعي — بلا درجة تُعرض على المتقدم
+    closure:
+      attempt.status === "in_progress"
+        ? null
+        : { via: row.closed_via as "candidate" | "system", outcome: row.pending_review ? "pending_review" : "graded", submitted_at: new Date(row.submitted_at).toISOString() },
     questions: list,
   };
 }
-
 /** تسجيل إشارة جلسة (US-R7): بتوقيت الخادم؛ مغادرة التبويب تُعدّ وتُخزن أوقاتها، وخروج ملء الشاشة في الإشارات الأخرى. */
 export async function recordEvent(pool: Pool, token: string, type: AttemptEventTypeName): Promise<AttemptEventResponse> {
-  const client = await pool.connect();
-  let committed = false;
-  try {
-    await client.query("BEGIN");
-    const attempt = await loadAttempt(client, token, true);
-    if (attempt.status === "in_progress" && attempt.time_over) {
-      // تُغلق وتُثبَّت قبل أن يُرمى خطأ 410: فتراجع المعاملة بسبب الخطأ لا يمحو الإغلاق (القاعدة 1)
-      await closeTimedOut(client, attempt.id);
-      await client.query("COMMIT");
-      committed = true;
-      throw new DomainError(ERROR_CODES.ATTEMPT_EXPIRED);
-    }
+  return withAttemptLock(pool, token, async (client, attempt) => {
+    if (attempt.status === "in_progress" && attempt.time_over) throw new TimedOut(await closeLocked(client, attempt, "system"));
     if (attempt.status !== "in_progress") throw new DomainError(ERROR_CODES.ATTEMPT_CLOSED);
     // وقت الإشارة نص ISO بتوقيت UTC كما يُعاد للعميل، فيقرأه التقرير لاحقًا بلا تفسير
     const sql =
@@ -508,14 +656,106 @@ export async function recordEvent(pool: Pool, token: string, type: AttemptEventT
         : `UPDATE attempts SET other_signals = other_signals || jsonb_build_object('type', $2::text, 'at', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')), updated_at = now()
             WHERE id = $1 RETURNING (other_signals->-1->>'at') AS at`;
     const updated = await client.query(sql, type === "tab_switch" ? [attempt.id] : [attempt.id, type]);
-    await client.query("COMMIT");
-    committed = true;
     return { recorded: true, at: new Date(updated.rows[0].at).toISOString() };
-  } catch (error) {
-    // ما لم يثبت يُتراجع (رفض الإشارة لا يغير شيئًا)
-    if (!committed) await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
+  });
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** نص المحاولة المغلقة حين يعني الكود إجابات وتسليمًا لا إشارات وحدها. */
+const CLOSED_ATTEMPT_MESSAGES = {
+  ar: "هذه المحاولة مغلقة؛ لا تُقبل عليها إجابات جديدة ولا تسليم.",
+  en: "This attempt is closed; it no longer accepts answers or submission.",
+};
+const PENDING_REVIEW_NOTE = { ar: "بانتظار تصحيح الإجابات المقالية", en: "Waiting for the essay answers to be reviewed" };
+
+/** نوع السؤال يحكم شكل الإجابة المقبولة: الاختيار رقم الخيار، والصواب/الخطأ قيمة منطقية، والمقال نص. */
+function answerValueOf(snapshot: GradeSnapshot, body: SaveAnswerRequest): { value: string | boolean | null } {
+  const rejects = (field: "answer" | "answer_text", message_ar: string, message_en: string) => fieldError([{ field, message_ar, message_en }]);
+  const wantsObjective = body.answer !== undefined && body.answer !== null;
+  const wantsText = typeof body.answer_text === "string" && body.answer_text !== "";
+  if (snapshot.type === "short_essay") {
+    if (wantsObjective) throw rejects("answer", "هذا سؤال مقالي؛ تُرسل إجابته نصًا.", "This is an essay question; its answer is sent as text.");
+    if (typeof body.answer_text !== "string") throw rejects("answer_text", "اكتب الإجابة نصًا.", "Write the answer as text.");
+    const limit = snapshot.max_answer_chars ?? ESSAY_MAX_ANSWER_CHARS;
+    if (body.answer_text.length > limit) throw rejects("answer_text", `طول الإجابة حتى ${limit} حرفًا.`, `The answer is limited to ${limit} characters.`);
+    // النص الفارغ يلغي الإجابة: سؤال بلا إجابة لا يدخل مراجعة المقالات
+    return { value: body.answer_text.trim() === "" ? null : body.answer_text };
   }
+  if (wantsText) {
+    throw rejects("answer_text", "هذا سؤال اختيار؛ تُرسل إجابته رقم الخيار أو صواب/خطأ.", "This is a choice question; its answer is an option number or true/false.");
+  }
+  if (snapshot.type === "true_false") {
+    if (typeof body.answer !== "boolean") throw rejects("answer", "أجب بصواب أو بخطأ.", "Answer with true or false.");
+    return { value: body.answer };
+  }
+  const options = snapshot.options ?? [];
+  const answer = body.answer;
+  if (typeof answer !== "number" || !Number.isInteger(answer) || answer < 1 || answer > options.length) {
+    throw rejects("answer", `رقم الخيار بين 1 و${options.length}.`, `The option number is between 1 and ${options.length}.`);
+  }
+  // يُحفظ معرّف الخيار لا رقمه: يبقى صحيحًا مهما تغير ترتيب العرض، ويُقارن مباشرة بالإجابة الصحيحة
+  return { value: String(options[answer - 1]!.id) };
+}
+
+/**
+ * حفظ إجابة (US-R6): متكرر الأثر بأمان — الإجابة نفسها مرتين صف واحد، وتغييرها يحدّثه.
+ * أي طلب بعد انتهاء المهلة يُرفض بـ410 وتُغلق المحاولة تلقائيًا بما أُجيب (القاعدة 1)؛ وبعد إغلاقها 409.
+ */
+export async function saveAnswer(pool: Pool, token: string, questionId: string, body: SaveAnswerRequest): Promise<SaveAnswerResponse> {
+  // سؤال خارج المحاولة — أو من شركة أخرى — مجهول: 404 بلا تفريق
+  if (!UUID_PATTERN.test(questionId)) throw new DomainError(ERROR_CODES.NOT_FOUND);
+  return withAttemptLock(pool, token, async (client, attempt) => {
+    if (attempt.status === "in_progress" && attempt.time_over) throw new TimedOut(await closeLocked(client, attempt, "system"));
+    if (attempt.status !== "in_progress") throw new DomainError(ERROR_CODES.ATTEMPT_CLOSED, undefined, CLOSED_ATTEMPT_MESSAGES);
+    const question = (
+      await client.query("SELECT id, snapshot FROM test_questions WHERE company_id = $1 AND id = $2 AND id = ANY($3::uuid[])", [
+        attempt.company_id,
+        questionId,
+        attempt.question_order,
+      ])
+    ).rows[0];
+    if (!question) throw new DomainError(ERROR_CODES.NOT_FOUND);
+    const { value } = answerValueOf(question.snapshot as GradeSnapshot, body);
+    if (value === null) {
+      const cleared = await client.query(
+        "DELETE FROM attempt_answers WHERE company_id = $1 AND attempt_id = $2 AND test_question_id = $3 RETURNING now() AS saved_at",
+        [attempt.company_id, attempt.id, questionId],
+      );
+      return { saved: true, saved_at: new Date(cleared.rows[0].saved_at).toISOString() };
+    }
+    const saved = await client.query(
+      `INSERT INTO attempt_answers (company_id, attempt_id, test_question_id, answer)
+       VALUES ($1, $2, $3, $4::jsonb)
+       ON CONFLICT (attempt_id, test_question_id) DO UPDATE SET answer = EXCLUDED.answer, updated_at = now()
+       RETURNING updated_at AS saved_at`,
+      [attempt.company_id, attempt.id, questionId, JSON.stringify(value)],
+    );
+    return { saved: true, saved_at: new Date(saved.rows[0].saved_at).toISOString() };
+  });
+}
+
+/**
+ * التسليم النهائي (US-R8): يغلق المحاولة بيد المتقدم (closed_via = 'candidate') ويصححها — اختبار موضوعي كله يعود graded
+ * بدرجته وقرار النجاح؛ ومع إجابة مقالية pending_review ودرجة مبدئية إلى أن تكتمل المراجعة (القاعدة 6).
+ * بعد انتهاء المهلة 410 (والإغلاق ثابت)، وبعد أن أُغلت 409.
+ */
+export async function submitAttempt(pool: Pool, token: string): Promise<SubmitAttemptResponse> {
+  const { closed, replyPromiseDays } = await withAttemptLock(pool, token, async (client, attempt) => {
+    if (attempt.status === "in_progress" && attempt.time_over) throw new TimedOut(await closeLocked(client, attempt, "system"));
+    if (attempt.status !== "in_progress") throw new DomainError(ERROR_CODES.ATTEMPT_CLOSED, undefined, CLOSED_ATTEMPT_MESSAGES);
+    const closed = await closeLocked(client, attempt, "candidate");
+    const replyPromiseDays = Number((await client.query("SELECT reply_promise_days FROM companies WHERE id = $1", [attempt.company_id])).rows[0].reply_promise_days);
+    return { closed, replyPromiseDays };
+  });
+  if (closed.score_pct !== null && closed.passed !== null) {
+    return { submitted_at: closed.submitted_at, status: "graded", score_pct: closed.score_pct, passed: closed.passed, reply_promise_days: replyPromiseDays };
+  }
+  return {
+    submitted_at: closed.submitted_at,
+    status: "pending_review",
+    auto_score_pct: closed.auto_score_pct,
+    note_ar: PENDING_REVIEW_NOTE.ar,
+    note_en: PENDING_REVIEW_NOTE.en,
+    reply_promise_days: replyPromiseDays,
+  };
 }

@@ -141,6 +141,26 @@ export interface AttemptState {
   submitted_at: string | null;
   /** بترتيب المحاولة المحفوظ. */
   questions: AttemptQuestion[];
+  /** وعد الرد بأيام — تكرره صفحة التأكيد بعد التسليم (US-R8). */
+  reply_promise_days: number;
+  /** إجابات المتقدم المحفوظة على الخادم: بها يستكمل من الجهاز نفسه أو من آخر (US-R6). */
+  answers: SavedAnswer[];
+  /** للمحاولة المفتوحة null؛ وللمغلقة: من أغلقها ونتيجة تصحيحها الموضوعي — بلا درجة تعرض على المتقدم (US-R8). */
+  closure: AttemptClosure | null;
+}
+
+export interface SavedAnswer {
+  question_id: string;
+  /** معرّف الخيار لأسئلة الاختيار، أو صواب/خطأ، أو نص الإجابة المقالية. */
+  answer: string | boolean | null;
+  saved_at: string;
+}
+
+export interface AttemptClosure {
+  via: "candidate" | "system";
+  /** نهائية بلا مقالي ينتظر مراجعة؛ وإلا مبدئية إلى أن تكتمل المراجعة (القاعدة 6). */
+  outcome: "graded" | "pending_review";
+  submitted_at: string;
 }
 
 export interface AttemptEventResponse {
@@ -148,3 +168,20 @@ export interface AttemptEventResponse {
   /** توقيت الخادم (ISO) لتسجيل الإشارة. */
   at: string;
 }
+
+/** حفظ إجابة (US-R4 وUS-R6): الاختيار رقم الخيار (1-based) أو صواب/خطأ، والمقال نصه في answer_text — أحدهما فقط. */
+export interface SaveAnswerRequest {
+  answer?: number | boolean;
+  answer_text?: string;
+}
+
+export interface SaveAnswerResponse {
+  saved: true;
+  /** توقيت الخادم (ISO) لحفظ آخر نسخة. */
+  saved_at: string;
+}
+
+/** نتيجة التسليم (US-R8 والقاعدة 6): مصححة نهائيًا لاختبار موضوعي، أو مبدئية بانتظار مراجعة المقالات. */
+export type SubmitAttemptResponse =
+  | { submitted_at: string; status: "graded"; score_pct: number; passed: boolean; reply_promise_days: number }
+  | { submitted_at: string; status: "pending_review"; auto_score_pct: number; note_ar: string; note_en: string; reply_promise_days: number };

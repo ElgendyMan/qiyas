@@ -248,6 +248,9 @@ export function attemptState(options: Partial<AttemptState> = {}): AttemptState 
     server_time: serverTime,
     expires_at: "2026-12-11T10:30:00.000Z",
     submitted_at: null,
+    reply_promise_days: 7,
+    answers: [],
+    closure: null,
     questions: [
       { id: nextId(), position: 1, type: "multiple_choice", title_ar: "سؤال تجريبي", title_en: "Sample question", options: [{ id: "a", text_ar: "الخيار الأول", text_en: "First option" }, { id: "b", text_ar: "الخيار الثاني", text_en: "Second option" }], max_answer_chars: null, points: 1 },
       { id: nextId(), position: 2, type: "short_essay", title_ar: "سؤال مقالي", title_en: "Essay question", options: null, max_answer_chars: 500, points: 5 },

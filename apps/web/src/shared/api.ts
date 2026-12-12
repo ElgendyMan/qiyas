@@ -24,10 +24,13 @@ import type {
   QuestionView,
   RegisterResponse,
   ResendInvitationResponse,
+  SaveAnswerRequest,
+  SaveAnswerResponse,
   SendInvitationsRequest,
   SendInvitationsResponse,
   StartAttemptRequest,
   StartAttemptResponse,
+  SubmitAttemptResponse,
   TeamMember,
   TestDetail,
   TestListQuery,
@@ -124,11 +127,15 @@ export const sharingApi = {
   updateLink: (id: string, json: UpdateLinkRequest) => api<LinkSummary>(`/links/${id}`, { method: "PATCH", json }),
 };
 
-/** دخول المتقدم وبدء المحاولة (US-R1 إلى US-R3 وUS-R7) — مسارات عامة بلا جلسة: رمز الدعوة أو الرابط في الهاش. */
+/** دخول المتقدم وأداء المحاولة (US-R1 إلى R8) — مسارات عامة بلا جلسة: رمز الدعوة أو الرابط أو المحاولة في العنوان. */
 export const candidateApi = {
   apply: (token: string) => api<ApplyIntro>(`/apply/${encodeURIComponent(token)}`),
   identity: (token: string, json: ApplyIdentityRequest) => api<ApplyIdentity>(`/apply/${encodeURIComponent(token)}/identity`, { json }),
   start: (json: StartAttemptRequest) => api<StartAttemptResponse>("/attempts/start", { json }),
   attempt: (token: string) => api<AttemptState>(`/attempts/${encodeURIComponent(token)}`),
   event: (token: string, type: AttemptEventTypeName) => api<AttemptEventResponse>(`/attempts/${encodeURIComponent(token)}/events`, { json: { type } }),
+  // حفظ متكرر الأثر: الاختيار رقم الخيار، والمقال نصه — أحدهما فقط في الجسم
+  saveAnswer: (token: string, questionId: string, json: SaveAnswerRequest) =>
+    api<SaveAnswerResponse>(`/attempts/${encodeURIComponent(token)}/answers/${encodeURIComponent(questionId)}`, { method: "PUT", json }),
+  submit: (token: string) => api<SubmitAttemptResponse>(`/attempts/${encodeURIComponent(token)}/submit`, { json: {} }),
 };

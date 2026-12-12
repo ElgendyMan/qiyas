@@ -447,7 +447,7 @@ describe.skipIf(!url)("دخول المتقدم: التعريف والموافق�
     await runOutOfTime(second.attempt_token);
     expectError(await event(second.attempt_token, "tab_switch"), 410, "ATTEMPT_EXPIRED");
     const rows = await attemptRows(t.id, email);
-    expect(rows[1]).toMatchObject({ status: "expired", closed_via: "system", tab_switch_count: 0 });
+    expect(rows[1]).toMatchObject({ status: "graded", closed_via: "system", final_score_pct: "0.00", tab_switch_count: 0 });
     expect(rows[1].submitted_at).not.toBeNull();
   });
 
@@ -458,10 +458,10 @@ describe.skipIf(!url)("دخول المتقدم: التعريف والموافق�
     await runOutOfTime(first.attempt_token);
     expectError(await state(first.attempt_token), 410, "ATTEMPT_EXPIRED");
     const [closed] = await attemptRows(t.id, "timeout-a@example.com");
-    expect(closed).toMatchObject({ status: "expired", closed_via: "system" });
+    expect(closed).toMatchObject({ status: "graded", closed_via: "system" });
     expect(closed.submitted_at).not.toBeNull();
     // بعدها تُقرأ حالتها كما أُغلقت، ولا تُقبل إشارة ولا استكمال
-    expect(await expectState(first.attempt_token)).toMatchObject({ status: "expired", attempt_no: 1 });
+    expect(await expectState(first.attempt_token)).toMatchObject({ status: "graded", attempt_no: 1 });
     expect((await expectState(first.attempt_token)).submitted_at).not.toBeNull();
     expectError(await event(first.attempt_token, "tab_switch"), 409, "ATTEMPT_CLOSED");
     // ليست جارية فلا تُستكمل: محاولة جديدة برقم ثانٍ ووقت جديد من ساعة الخادم
@@ -474,9 +474,9 @@ describe.skipIf(!url)("دخول المتقدم: التعريف والموافق�
     await runOutOfTime(swept.attempt_token);
     expect(await closeExpiredAttempts(pool())).toBeGreaterThanOrEqual(1);
     const [sweptRow] = await attemptRows(t.id, "timeout-b@example.com");
-    expect(sweptRow).toMatchObject({ status: "expired", closed_via: "system" });
+    expect(sweptRow).toMatchObject({ status: "graded", closed_via: "system" });
     expect(sweptRow.submitted_at).not.toBeNull();
-    expect(await expectState(swept.attempt_token)).toMatchObject({ status: "expired", attempt_no: 1 });
+    expect(await expectState(swept.attempt_token)).toMatchObject({ status: "graded", attempt_no: 1 });
     expectError(await event(swept.attempt_token, "tab_switch"), 409, "ATTEMPT_CLOSED");
     expectStart(await viaLink(link.token, "timeout-b@example.com"), 201);
   });

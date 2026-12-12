@@ -8,3 +8,4 @@ export * from "./tests.js";
 export * from "./links.js";
 export * from "./consent.js";
 export * from "./shuffle.js";
+export * from "./grading.js";

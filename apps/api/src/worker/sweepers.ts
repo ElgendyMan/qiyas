@@ -1,6 +1,7 @@
 /** مهام العامل الخلفي: إغلاق ما انتهى ومعالجة طابور البريد.
  * الاستعلامات هي نفسها التي في وثيقة الخطة (3.5 و7.1): القفل يتخطى ما قفله عامل آخر، والتسليم «مرة واحدة على الأقل». */
 import type { Pool } from "pg";
+import { closeExpiredAttempt } from "../modules/attempts/attempts.service.js";
 
 export const MAX_EMAIL_ATTEMPTS = 5;
 
@@ -23,13 +24,17 @@ export async function closeExpiredInvitations(pool: Pool): Promise<number> {
   return result.rowCount ?? 0;
 }
 
-/** المحاولات الجارية التي فات وقتها تُغلق بسبب النظام (closed_via = 'system').
- * قيد attempts_status_check يوجب submitted_at (وقت الإغلاق) وclosed_via لكل حالة مغلقة. */
+/**
+ * المحاولات الجارية التي فات وقتها تُغلق بسبب النظام (closed_via = 'system') بما أُجيب وتُصحح (القاعدة 1 والقاعدة 6).
+ * كل محاولة تُغلق بمعاملتها لتصحيحها — أقدمها الفائتة أولًا؛ وما جاوز دفعة الدورة يُغلق في التالية.
+ */
 export async function closeExpiredAttempts(pool: Pool): Promise<number> {
-  const result = await pool.query(
-    "UPDATE attempts SET status = 'expired', closed_via = 'system', submitted_at = now(), updated_at = now() WHERE status = 'in_progress' AND expires_at <= now()",
+  const ids = (await pool.query("SELECT id FROM attempts WHERE status = 'in_progress' AND expires_at <= now() ORDER BY expires_at LIMIT 200")).rows.map(
+    (row) => row.id as string,
   );
-  return result.rowCount ?? 0;
+  let closed = 0;
+  for (const id of ids) if (await closeExpiredAttempt(pool, id)) closed += 1;
+  return closed;
 }
 
 /** طابور البريد: دفعة بقفل تخطّي، ثم إرسال كل صف وتحديثه، والفاشل يعود للطابور بتراجع متزايد حتى حد المحاولات. */

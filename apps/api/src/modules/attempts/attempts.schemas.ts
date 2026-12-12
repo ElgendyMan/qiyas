@@ -1,5 +1,6 @@
-/** مخططات دخول المتقدم (US-R1 إلى US-R3 وUS-R7): رمز واحد بالضبط، الموافقة لبدء المحاولة، ونوع الإشارة. */
+/** مخططات دخول المتقدم (US-R1 إلى R3 وUS-R6 إلى R8): رمز واحد بالضبط، الموافقة لبدء المحاولة، ونوع الإشارة، وشكل الإجابة المحفوظة. */
 import { ATTEMPT_EVENT_TYPES } from "@qiyas/contracts";
+import { ESSAY_MAX_ANSWER_CHARS } from "@qiyas/core";
 
 const nullableText = (max: number) => ({ anyOf: [{ type: "string", maxLength: max }, { type: "null" }] });
 
@@ -39,4 +40,21 @@ export const attemptEventSchema = {
     required: ["type"],
     properties: { type: { type: "string", enum: [...ATTEMPT_EVENT_TYPES] } },
   },
+};
+
+/** حفظ إجابة: رقم الخيار أو صواب/خطأ، أو نص المقال — أحدهما على الأقل؛ أيهما يلائم نوع السؤال يفحصه المنطق. */
+export const saveAnswerSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      answer: { anyOf: [{ type: "integer", minimum: 1, maximum: 5 }, { type: "boolean" }] },
+      answer_text: { type: "string", maxLength: ESSAY_MAX_ANSWER_CHARS },
+    },
+    anyOf: [{ required: ["answer"] }, { required: ["answer_text"] }],
+  },
+};
+
+export const submitAttemptSchema = {
+  body: { type: "object", additionalProperties: false, properties: {} },
 };

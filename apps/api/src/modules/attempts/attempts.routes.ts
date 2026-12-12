@@ -1,8 +1,19 @@
-/** مسارات دخول المتقدم — عامة بلا جلسة (US-R1): التعريف، التعرف، البدء، حالة المحاولة، وإشارات الجلسة (US-R7). */
+/** مسارات دخول المتقدم — عامة بلا جلسة (US-R1): التعريف، التعرف، البدء، حالة المحاولة، حفظ الإجابات والتسليم (US-R4 إلى R8)، وإشارات الجلسة (US-R7). */
 import type { FastifyPluginAsync } from "fastify";
-import type { ApplyIdentity, ApplyIdentityRequest, ApplyIntro, AttemptEventResponse, AttemptEventTypeName, AttemptState, StartAttemptRequest } from "@qiyas/contracts";
-import { applyIdentitySchema, attemptEventSchema, startAttemptSchema } from "./attempts.schemas.js";
-import { applyIdentity, applyIntro, attemptState, recordEvent, startAttempt } from "./attempts.service.js";
+import type {
+  ApplyIdentity,
+  ApplyIdentityRequest,
+  ApplyIntro,
+  AttemptEventResponse,
+  AttemptEventTypeName,
+  AttemptState,
+  SaveAnswerRequest,
+  SaveAnswerResponse,
+  StartAttemptRequest,
+  SubmitAttemptResponse,
+} from "@qiyas/contracts";
+import { applyIdentitySchema, attemptEventSchema, saveAnswerSchema, startAttemptSchema, submitAttemptSchema } from "./attempts.schemas.js";
+import { applyIdentity, applyIntro, attemptState, recordEvent, saveAnswer, startAttempt, submitAttempt } from "./attempts.service.js";
 
 export const attemptRoutes: FastifyPluginAsync = async (app) => {
   const token = (request: { params?: unknown }) => (request.params as { token: string }).token;
@@ -23,6 +34,16 @@ export const attemptRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.get("/attempts/:token", async (request): Promise<AttemptState> => attemptState(app.pgPool!, token(request)));
+
+  // حفظ إجابة (US-R6): متكرر الأثر بأمان، ولكل اختيار نداء — حد أوسع له وحده
+  app.put("/attempts/:token/answers/:questionId", { schema: saveAnswerSchema, config: { rateLimit: { max: 240, timeWindow: "1 minute" } } }, async (request): Promise<SaveAnswerResponse> =>
+    saveAnswer(app.pgPool!, token(request), (request.params as { questionId: string }).questionId, request.body as SaveAnswerRequest),
+  );
+
+  // التسليم النهائي (US-R8): مصحح لاختبار موضوعي، وإلا بانتظار مراجعة المقالات (القاعدة 6)
+  app.post("/attempts/:token/submit", { schema: submitAttemptSchema }, async (request): Promise<SubmitAttemptResponse> =>
+    submitAttempt(app.pgPool!, token(request)),
+  );
 
   // إشارات الجلسة كثيرة بطبيعتها: حد أوسع من حد المنصة العام لهذا المسار وحده
   app.post("/attempts/:token/events", { schema: attemptEventSchema, config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (request, reply) => {
