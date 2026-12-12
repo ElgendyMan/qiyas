@@ -19,11 +19,22 @@ export interface AppConfig {
   storageDir: string;
   /** الأساس الذي تُبنى عليه روابط البريد (الدعوات والاستعادة). */
   webBaseUrl: string;
+  /** الوكيل الموثوق أمام الخدمة (nginx ونحوه): عنوان الطالب يُقرأ من X-Forwarded-For فيبقى حد المعدل لكل متقدم وحده.
+   *  false = لا وكيل فمقبس الاتصال هو عنوان الطالب؛ وإلا فقائمة عناوين الوكلاء أو نطاقاتهم (مفصولة بفواصل). */
+  trustProxy: boolean | string;
 }
 
 function int(value: string | undefined, fallback: number): number {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+/** TRUST_PROXY: غائب أو false/0 = لا وكيل؛ true = يوثق بكل قفزة (لا يُستخدم إلا خلف وكيل يكتب الترويسة بنفسه)؛ غير ذلك = عناوين الوكلاء. */
+function trustProxyOf(value: string | undefined): boolean | string {
+  const raw = value?.trim();
+  if (!raw || raw === "false" || raw === "0") return false;
+  if (raw === "true") return true;
+  return raw;
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -43,5 +54,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cookieSecure: env.NODE_ENV === "production" || env.COOKIE_SECURE === "true",
     storageDir: env.STORAGE_DIR ?? "./storage",
     webBaseUrl: env.WEB_BASE_URL ?? "http://localhost:5173",
+    trustProxy: trustProxyOf(env.TRUST_PROXY),
   };
 }

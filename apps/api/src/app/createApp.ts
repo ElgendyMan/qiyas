@@ -88,6 +88,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     loggerInstance: logger as unknown as FastifyBaseLogger,
     bodyLimit: 1024 * 256,
     schemaController: { compilersFactory: { buildValidator: validatorCompiler } },
+    // خلف وكيل موثوق يُقرأ عنوان الطالب من X-Forwarded-For فيبقى حد المعدل لكل متقدم وحده؛ وإلا فمقبس الاتصال عنوانه
+    trustProxy: config.trustProxy,
   });
 
   await app.register(helmet, { contentSecurityPolicy: false });

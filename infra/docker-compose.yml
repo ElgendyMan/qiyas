@@ -26,6 +26,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:-qiyas-dev-secret-change-me}
       STORAGE_DIR: /app/storage
       WEB_BASE_URL: http://localhost:5173
+      # nginx يضع عنوان المتقدم في X-Forwarded-For: يوثق به كوكيل (عنوانه من شبكات Docker الخاصة) فيبقى حد المعدل لكل متقدم وحده لا للموقع كله
+      TRUST_PROXY: ${TRUST_PROXY:-uniquelocal}
     command: sh -c "pnpm migrate up && pnpm seed:bank && pnpm --filter @qiyas/api start"
     ports:
       - "8080:8080"
