@@ -7,10 +7,18 @@ export interface AppConfig {
   logLevel: string;
   rateLimit: { max: number; timeWindowMs: number };
   workerIntervalMs: number;
-  /** console: يسجل الرسالة مقنَّعة ويحسبها مرسلة (بيئة التطوير). file: يكتب كل رسالة ملف JSON كامل النص (لفحص التسليم آليًا). none: لا يعالج الطابور. */
-  emailProvider: "console" | "file" | "none";
+  /** console: يسجل الرسالة مقنَّعة ويحسبها مرسلة (بيئة التطوير). file: يكتب كل رسالة ملف JSON كامل النص (لفحص التسليم آليًا).
+   * smtp: يرسل بخادم بريد حقيقي عبر ESMTP (بيئة التحضير والإنتاج). none: لا يعالج الطابور. */
+  emailProvider: "console" | "file" | "smtp" | "none";
   /** مجلد رسائل مزود file — ملف JSON واحد لكل رسالة (المستلم والموضوع والنص ووقت الإرسال). */
   emailOutboxDir: string;
+  /** مزود smtp: الخادم والمنفذ وSTARTTLS، ومصادقة اختيارية، وصندوق المرسل. */
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string | undefined;
+  smtpPass: string | undefined;
+  smtpFrom: string;
   /** سر توقيع الجلسات — إلزامي في الإنتاج، وقيمة تطوير معروفة خارجه. */
   jwtSecret: string;
   /** كوكي الجلسة Secure في الإنتاج فقط (خلف HTTPS). */
@@ -48,8 +56,14 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     logLevel: env.LOG_LEVEL ?? "info",
     rateLimit: { max: int(env.RATE_LIMIT_MAX, 30), timeWindowMs: int(env.RATE_LIMIT_WINDOW_MS, 60_000) },
     workerIntervalMs: int(env.WORKER_INTERVAL_MS, 5_000),
-    emailProvider: env.EMAIL_PROVIDER === "none" ? "none" : env.EMAIL_PROVIDER === "file" ? "file" : "console",
+    emailProvider: env.EMAIL_PROVIDER === "none" ? "none" : env.EMAIL_PROVIDER === "file" ? "file" : env.EMAIL_PROVIDER === "smtp" ? "smtp" : "console",
     emailOutboxDir: env.EMAIL_OUTBOX_DIR ?? "./outbox",
+    smtpHost: env.SMTP_HOST ?? "",
+    smtpPort: int(env.SMTP_PORT, 587),
+    smtpSecure: env.SMTP_SECURE === "true",
+    smtpUser: env.SMTP_USER || undefined,
+    smtpPass: env.SMTP_PASS || undefined,
+    smtpFrom: env.SMTP_FROM ?? "قياس <no-reply@qiyas.app>",
     jwtSecret: env.JWT_SECRET ?? "dev-insecure-secret-change-me",
     cookieSecure: env.NODE_ENV === "production" || env.COOKIE_SECURE === "true",
     storageDir: env.STORAGE_DIR ?? "./storage",

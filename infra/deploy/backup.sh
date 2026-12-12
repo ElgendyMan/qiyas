@@ -3,6 +3,14 @@
 # تُشغَّل من مجدول المزود مرة يوميًا بعد التحقق اليدوي الأول من الاستعادة
 set -eu
 
+# أدوات postgres من PATH، أو من توزيعة pgserver المضمّنة في بيئة الصندوق
+if ! command -v pg_dump >/dev/null 2>&1; then
+  for candidate in /home/z/.venv/lib/python*/site-packages/pgserver/pginstall/bin; do
+    if [ -x "$candidate/pg_dump" ]; then PATH="$candidate:$PATH"; break; fi
+  done
+fi
+command -v pg_dump >/dev/null 2>&1 || { echo "backup failed: pg_dump غير متاح"; exit 1; }
+
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/qiyas}"
 mkdir -p "$BACKUP_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"

@@ -4,3 +4,24 @@
 :root {
   font-family: "Segoe UI", "Noto Sans Arabic", "Helvetica Neue", Arial, sans-serif;
 }
+
+/* أهداف اللمس 44 بكسل على الأقل (المواصفات 9.3): على الأجهزة اللمسية فقط، فلا تكثيف شاشات سطح المكتب.
+ * صناديق الاختيار والراديو تظل بمظهرها؛ الارتفاع أدنى قيمة للعنصر الظاهر فتتسع المساحة القابلة للمس. */
+@media (pointer: coarse) {
+  button:not([disabled]),
+  a,
+  input:not([type="hidden"]),
+  select,
+  textarea,
+  label:has(input),
+  [role="button"] {
+    min-height: 44px;
+  }
+
+  /* الروابط داخل النص inline فلا تنطبق عليها أدنى قيمة إلا بتحويلها لصندوق */
+  a {
+    display: inline-block;
+    vertical-align: middle;
+  }
+}
+

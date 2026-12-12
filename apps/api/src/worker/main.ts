@@ -6,6 +6,7 @@ import { readConfig } from "../app/config.js";
 import { createPool } from "@qiyas/db";
 import { maskEmail } from "@qiyas/core";
 import { renderEmail } from "../shared/email-templates.js";
+import { sendSmtpMail } from "../shared/smtp.js";
 import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue, type SendEmail } from "./sweepers.js";
 
 const config = readConfig();
@@ -28,8 +29,25 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
-/** مزود البريد من الإعداد: console يسجل مقنَّعًا، وfile يكتب الرسالة كاملة (فحص تسليم الدعوات في بيئة الفحص). */
+/** مزود البريد من الإعداد: smtp يرسل بخادم حقيقي (التحضير والإنتاج)، وfile يكتب الرسالة كاملة (فحص تسليم آلي)، وconsole يسجل مقنَّعًا. */
 const senderFor = (): SendEmail => {
+  if (config.emailProvider === "smtp") {
+    return async (row) => {
+      const mail = renderEmail(row.template, row.payload);
+      await sendSmtpMail({
+        host: config.smtpHost,
+        port: config.smtpPort,
+        secure: config.smtpSecure,
+        user: config.smtpUser,
+        pass: config.smtpPass,
+        from: config.smtpFrom,
+        to: row.to_email,
+        subject: mail.subject,
+        body: mail.body,
+      });
+      logger.info({ to: maskEmail(row.to_email), template: row.template }, "email sent (smtp provider)");
+    };
+  }
   if (config.emailProvider === "file") {
     mkdirSync(config.emailOutboxDir, { recursive: true });
     let sequence = 0;
@@ -50,7 +68,9 @@ const senderFor = (): SendEmail => {
 
 const send: SendEmail = senderFor();
 
+let ticks = 0;
 async function tick(): Promise<void> {
+  ticks += 1;
   const invitations = await closeExpiredInvitations(pool);
   const attempts = await closeExpiredAttempts(pool, config.webBaseUrl);
   if (invitations || attempts) logger.info({ invitations, attempts }, "sweep closed expired");
@@ -58,6 +78,8 @@ async function tick(): Promise<void> {
     const result = await processEmailQueue(pool, send);
     if (result.processed) logger.info({ ...result }, "email queue processed");
   }
+  // نبضة كل ستين دورة (المراقبة 7.3): غيابها عشر دقائق يعني أن العامل توقف عن العمل
+  if (ticks % 60 === 0) logger.info({ tick: ticks, pid: process.pid }, "worker heartbeat");
 }
 
 while (running) {
