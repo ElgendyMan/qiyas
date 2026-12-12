@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ApplyIdentity, ApplyIntro, AttemptQuestion } from "@qiyas/contracts";
 import { ApiClientError } from "../../shared/api.js";
-import { closedDetails, formatCountdown, optionMark, optionText, questionText, remainingMs, startBody, stepOf } from "./candidate-logic.js";
+import { closedDetails, charsLeft, entryOfSaved, essayTextOf, formatCountdown, isAnswered, optionMark, optionText, questionText, remainingMs, saveBodyOf, startBody, stepOf } from "./candidate-logic.js";
 
 const STEP = { candidate: { name: "Sara", email: "sara@x.com" }, attempts: { used: 1, allowed: 3, remaining: 2 }, inProgress: false, trialNeeded: false };
 
@@ -106,5 +106,46 @@ describe("نصوص المحاولة بلغتها", () => {
     expect([0, 1, 2, 3, 4].map((index) => optionMark(index, "ar")).join(" ")).toBe("أ ب ج د هـ");
     expect([0, 1, 2, 3, 4].map((index) => optionMark(index, "en")).join("")).toBe("ABCDE");
     expect(optionMark(40, "en")).toBe("41");
+  });
+});
+
+describe("إجابات المتقدم وحفظها (US-R4 وUS-R6)", () => {
+  const options = [
+    { id: "a", text_ar: "الأول", text_en: "First" },
+    { id: "b", text_ar: "الثاني", text_en: "Second" },
+  ];
+  const choice: AttemptQuestion = { id: "q1", position: 1, type: "multiple_choice", title_ar: "س", title_en: "q", options, max_answer_chars: null, points: 1 };
+  const bool: AttemptQuestion = { ...choice, id: "q2", type: "true_false", options: null };
+  const essay: AttemptQuestion = { ...choice, id: "q3", type: "short_essay", options: null, max_answer_chars: 500 };
+  const saved = (answer: string | boolean | null) => ({ question_id: "x", answer, saved_at: "2026-12-11T10:00:05.000Z" });
+
+  it("إجابة الخادم تُقرأ كما اختارها المتقدم: معرّف الخيار رقم خياره، والصواب/الخطأ قيمتهما، والمقال نصه", () => {
+    expect(entryOfSaved(choice, saved("b"))).toEqual({ payload: { answer: 2 }, status: "saved", savedAt: "2026-12-11T10:00:05.000Z", confirmedAt: 0, tries: 0, fatal: false });
+    expect(entryOfSaved(bool, saved(true))?.payload).toEqual({ answer: true });
+    expect(entryOfSaved(essay, saved("نص"))?.payload).toEqual({ answer_text: "نص" });
+    // ما لا يطابق نوع السؤال، ولا خيار لم يعد في السؤال، ولا إجابة محذوفة: لا إجابة تُستكمل
+    expect(entryOfSaved(choice, saved(true))).toBeNull();
+    expect(entryOfSaved(choice, saved("z"))).toBeNull();
+    expect(entryOfSaved(choice, saved(null))).toBeNull();
+    expect(entryOfSaved(bool, saved("a"))).toBeNull();
+    expect(entryOfSaved(essay, saved(""))).toBeNull();
+    expect(entryOfSaved(choice, undefined)).toBeNull();
+  });
+
+  it("المحفوظة قابلة للإرسال كما هي، والمقال الفارغ ليس إجابة، والمتبقي من حد المحارف لا يقل عن صفر", () => {
+    const entry = entryOfSaved(essay, saved("نص"))!;
+    expect(saveBodyOf(entry)).toEqual({ answer_text: "نص" });
+    expect(saveBodyOf(entryOfSaved(bool, saved(false))!)).toEqual({ answer: false });
+    // ما يُرسل جسم الحفظ وحده: لا حالة ولا أوقات معه
+    expect(Object.keys(saveBodyOf(entry))).toEqual(["answer_text"]);
+    expect(isAnswered(essay, entry)).toBe(true);
+    expect(isAnswered(essay, { ...entry, payload: { answer_text: "   " } })).toBe(false);
+    expect(isAnswered(essay, undefined)).toBe(false);
+    expect(isAnswered(choice, entryOfSaved(choice, saved("a")) ?? undefined)).toBe(true);
+    expect(essayTextOf(entry)).toBe("نص");
+    expect(essayTextOf(entryOfSaved(choice, saved("a")) ?? undefined)).toBe("");
+    expect(essayTextOf(undefined)).toBe("");
+    expect(charsLeft(500, "abcd")).toBe(496);
+    expect(charsLeft(3, "abcdefgh")).toBe(0);
   });
 });

@@ -57,10 +57,12 @@ export class ApiClientError extends Error {
 }
 
 /** نداء واحد للواجهة: كوكيز الجلسة مع كل طلب، وكل فشل يُرمى كصيغة موحدة. */
-export async function api<T>(path: string, init: { method?: string; json?: unknown; body?: BodyInit; contentType?: string } = {}): Promise<T> {
+export async function api<T>(path: string, init: { method?: string; json?: unknown; body?: BodyInit; contentType?: string; keepalive?: boolean } = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: init.method ?? (init.json !== undefined ? "POST" : "GET"),
     credentials: "include",
+    // keepalive: يُرسل الطلب حتى لو أُغلق التبويب في اللحظة نفسها (إشارة مغادرة الصفحة)
+    ...(init.keepalive ? { keepalive: true } : {}),
     ...(init.json !== undefined || init.body !== undefined
       ? { headers: { "content-type": init.contentType ?? "application/json" }, body: init.json !== undefined ? JSON.stringify(init.json) : init.body }
       : {}),
@@ -133,7 +135,9 @@ export const candidateApi = {
   identity: (token: string, json: ApplyIdentityRequest) => api<ApplyIdentity>(`/apply/${encodeURIComponent(token)}/identity`, { json }),
   start: (json: StartAttemptRequest) => api<StartAttemptResponse>("/attempts/start", { json }),
   attempt: (token: string) => api<AttemptState>(`/attempts/${encodeURIComponent(token)}`),
-  event: (token: string, type: AttemptEventTypeName) => api<AttemptEventResponse>(`/attempts/${encodeURIComponent(token)}/events`, { json: { type } }),
+  // إشارة الجلسة: keepalive لما يُرسل لحظة مغادرة الصفحة أو إغلاقها
+  event: (token: string, type: AttemptEventTypeName, options?: { keepalive?: boolean }) =>
+    api<AttemptEventResponse>(`/attempts/${encodeURIComponent(token)}/events`, { json: { type }, keepalive: options?.keepalive }),
   // حفظ متكرر الأثر: الاختيار رقم الخيار، والمقال نصه — أحدهما فقط في الجسم
   saveAnswer: (token: string, questionId: string, json: SaveAnswerRequest) =>
     api<SaveAnswerResponse>(`/attempts/${encodeURIComponent(token)}/answers/${encodeURIComponent(questionId)}`, { method: "PUT", json }),

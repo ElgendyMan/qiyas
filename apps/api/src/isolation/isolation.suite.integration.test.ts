@@ -430,11 +430,26 @@ describe.skipIf(!url)("مجموعة اختبار العزل عبر المستأ�
       expect((await countsOf(companyAId, sharedA.id)).attempts).toBe(0);
       expect((await countsOf(companyBId, sharedB.id)).attempts).toBe(1);
       // صفحة التعريف تعرض شركة الرمز، وحالة المحاولة حقول المتقدم وحدها — لا شركة ولا متقدم ولا رمز
+      // …والإجابات المحفوظة وحالة الإغلاق ووعد الرد من المعلم الرابع؛ لا شركة ولا متقدم ولا رمز ولا درجة
       const intro = await app.inject({ method: "GET", url: `/api/apply/${linkB.token}` });
       expect(intro.json().company.name).toBe(nameB);
       const state = await app.inject({ method: "GET", url: `/api/attempts/${(started.json() as StartAttemptResponse).attempt_token}` });
       expect(state.statusCode, state.body).toBe(200);
-      expect(Object.keys(state.json()).sort()).toEqual(["attempt_no", "consent_text", "expires_at", "locale", "questions", "server_time", "started_at", "status", "submitted_at", "test"]);
+      expect(Object.keys(state.json()).sort()).toEqual([
+        "answers",
+        "attempt_no",
+        "closure",
+        "consent_text",
+        "expires_at",
+        "locale",
+        "questions",
+        "reply_promise_days",
+        "server_time",
+        "started_at",
+        "status",
+        "submitted_at",
+        "test",
+      ]);
     });
 
     it("المفاتيح المركبة ترفض دعوة أو رابطًا أو محاولة برافع شركة على اختبار شركة أخرى", async () => {
