@@ -1,13 +1,14 @@
 /** ملف المتقدم (US-C15 وUS-C16): بياناته ومرحلته وسيرته الذاتية وكل محاولاته في صفحة واحدة، والنقل بين المراحل بملاحظة إلزامية عند القبول أو الرفض، والسجل الزمني لنقلاته. */
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+
 import type { CandidateProfile, PipelineStage } from "@qiyas/contracts";
 import { stageChangeProblem } from "@qiyas/core/stages";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { applicantApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { formatDateTime } from "../../shared/format.js";
-import { navigate } from "../../shared/useHashRoute.js";
 import { Badge } from "../../shared/ui/Badge.js";
+import { navigate } from "../../shared/useHashRoute.js";
 
 const BUTTON = "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";
 const PRIMARY = "rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50";

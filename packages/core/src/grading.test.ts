@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gradeAttempt, isCorrectAnswer, type GradeQuestion } from "./grading.js";
+import { type GradeQuestion, gradeAttempt, isCorrectAnswer } from "./grading.js";
 
 const option = (id: string) => ({ id, text_ar: null, text_en: null });
 /** سؤال اختيار من خيارين؛ correct معرّف الخيار الصحيح. */

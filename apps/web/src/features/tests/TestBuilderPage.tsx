@@ -1,29 +1,33 @@
 /** باني الاختبار (US-C6 إلى US-C8): قواعد بتحقق فوري وتحذير الوتيرة، أسئلة بسحب وإفلات ودرجات ومجموع حي، حفظ تلقائي، ثم مراجعة ونشر. */
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+
+import type { TestDetail } from "@qiyas/contracts";
 import { missingField, sectionCounts } from "@qiyas/core/questions";
 import { MAX_TEST_QUESTIONS, TEST_RULES, testPace } from "@qiyas/core/tests";
-import type { TestDetail } from "@qiyas/contracts";
+import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { testApi } from "../../shared/api.js";
-import { bannerFor, errorCode, fieldNotes, issueText } from "../../shared/errors.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
+import { bannerFor, errorCode, fieldNotes, issueText } from "../../shared/errors.js";
 import { countLabel } from "../../shared/plural.js";
-import { navigate } from "../../shared/useHashRoute.js";
-import { useDebouncedValue } from "../../shared/useDebouncedValue.js";
 import { Badge } from "../../shared/ui/Badge.js";
 import { Field } from "../../shared/ui/Field.js";
 import { FieldError } from "../../shared/ui/FieldError.js";
 import { Modal } from "../../shared/ui/Modal.js";
 import { NumberField } from "../../shared/ui/NumberField.js";
-import { QuestionPreview } from "../questions/QuestionPreview.js";
+import { useDebouncedValue } from "../../shared/useDebouncedValue.js";
+import { navigate } from "../../shared/useHashRoute.js";
 import { useQuestionLabels } from "../questions/labels.js";
-import { QuestionPicker } from "./QuestionPicker.js";
+import { QuestionPreview } from "../questions/QuestionPreview.js";
 import {
-  LOCKED_RULE_FIELDS,
   addRows,
+  type BuilderRow,
   defaultRules,
+  LOCKED_RULE_FIELDS,
   moveRow,
   parsePoints,
+  type QuestionPick,
+  type RuleField,
+  type RulesDraft,
   refsOf,
   rowIndexOf,
   rowsFromTest,
@@ -34,11 +38,8 @@ import {
   rulesRequest,
   rulesSig,
   totalPoints,
-  type BuilderRow,
-  type QuestionPick,
-  type RuleField,
-  type RulesDraft,
 } from "./builder-logic.js";
+import { QuestionPicker } from "./QuestionPicker.js";
 
 /** وقفة الحفظ التلقائي بعد آخر تعديل، ووقفة إظهار خطأ الحقل بعد آخر ضغطة (بلا وميض أثناء الاستبدال). */
 const AUTOSAVE_MS = 600;

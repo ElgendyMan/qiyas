@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** اختبارات صفحة القوالب وقائمة الاختبارات (US-C5 وUS-C8): بطاقة القالب واستخدامه، اختبار جديد، فلتر الحالة، الأرشفة والنسخ. */
 import { describe, expect, it } from "vitest";
+import { templateSummary, testDetail, testList, testSummary } from "../../testing/fixtures.js";
+import { type ApiCall, alerts, buttonNamed, buttonsNamed, click, fieldLabeled, mockApi, render, setValue, stubConfirm, submit } from "../../testing/render.js";
 import { TestsPage } from "./TestsPage.js";
-import { alerts, buttonNamed, buttonsNamed, click, fieldLabeled, mockApi, render, setValue, stubConfirm, submit, type ApiCall } from "../../testing/render.js";
-import { testDetail, testList, testSummary, templateSummary } from "../../testing/fixtures.js";
 
 const EMPTY_LIST = { items: [], page: 1, page_size: 20, total: 0, total_pages: 0 };
 

@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { FastifyInstance } from "fastify";
 import { tmpdir } from "node:os";
-import type { AttemptState, CreateTestRequest, CreatedLink, SaveAnswerResponse, StartAttemptResponse, SubmitAttemptResponse, TestDetail } from "@qiyas/contracts";
 import { BANK_QUESTIONS } from "@qiyas/bank";
+import type { AttemptState, CreatedLink, CreateTestRequest, SaveAnswerResponse, StartAttemptResponse, SubmitAttemptResponse, TestDetail } from "@qiyas/contracts";
 import { hashToken } from "@qiyas/core";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../app/createApp.js";
 import { setupCompany, type TestCompany } from "../../testing/company.js";
 import { createTest, publishTest, saveQuestions } from "../../testing/m2.js";
@@ -59,7 +59,7 @@ describe.skipIf(!url)("أداء المحاولة: حفظ الإجابات وال
   };
   /** إجابة خاطئة: الخيار الذي بعد الصحيح، أو عكس الصواب/الخطأ. */
   const wrongOf = (shape: Shape): Payload => {
-    if (shape.type === "true_false") return { answer: !Boolean(shape.correct_answer) };
+    if (shape.type === "true_false") return { answer: !shape.correct_answer };
     const options = shape.options ?? [];
     return { answer: ((options.findIndex((option) => option.id === shape.correct_answer) + 1) % options.length) + 1 };
   };

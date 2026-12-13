@@ -2,8 +2,9 @@
  * @qiyas/bank — بنك الأسئلة المشترك (150 سؤالًا ثنائي اللغة: 50 لكل تخصص) وقوالب الوظائف الثلاثة.
  * بيانات إصدارية: التعديل يمر بمستعرض التغييرات، والبذر (seed) يرفعها إلى قاعدة البيانات بمعرفات ثابتة.
  */
+
+import { type JobTemplate, type JobTemplateSummary, SPECIALITIES, type SpecialityName } from "@qiyas/contracts";
 import { isUuid, validateQuestionShape } from "@qiyas/core";
-import { SPECIALITIES, type JobTemplate, type JobTemplateSummary, type SpecialityName } from "@qiyas/contracts";
 import type { BankQuestion } from "./define.js";
 import { FRONTEND } from "./frontend.js";
 import { SALES } from "./sales.js";
@@ -16,8 +17,8 @@ export const BANK_MIN_PER_SPECIALITY = 50;
 export const BANK_QUESTIONS: BankQuestion[] = [...FRONTEND, ...SUPPORT, ...SALES];
 export const BANK_BY_KEY: ReadonlyMap<string, BankQuestion> = new Map(BANK_QUESTIONS.map((item) => [item.key, item]));
 
+export type { JobTemplate, JobTemplateSummary };
 export { JOB_TEMPLATES, templateSummary };
-export type { JobTemplateSummary, JobTemplate };
 
 export function getBankQuestion(key: string): BankQuestion | undefined {
   return BANK_BY_KEY.get(key);

@@ -1,25 +1,25 @@
-import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
+import AjvCompiler, { type Options as AjvOptions, type RouteDefinition, type ValidatorFactory } from "@fastify/ajv-compiler";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
+import { type ApiErrorBody, ERROR_CODES, type ErrorCode, errorBody } from "@qiyas/contracts";
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
 import type pino from "pino";
-import AjvCompiler, { type Options as AjvOptions, type RouteDefinition, type ValidatorFactory } from "@fastify/ajv-compiler";
-import { ERROR_CODES, errorBody, type ApiErrorBody, type ErrorCode } from "@qiyas/contracts";
-import { readConfig, type AppConfig } from "./config.js";
-import { buildLogger } from "./logger.js";
-import { dbPlugin } from "./plugins/db.js";
-import { authPlugin } from "./plugins/auth.js";
-import { healthRoutes } from "./routes/health.js";
-import { DomainError } from "../shared/domain-error.js";
+import { attemptRoutes } from "../modules/attempts/attempts.routes.js";
 import { authRoutes } from "../modules/auth/auth.routes.js";
+import { candidateRoutes } from "../modules/candidates/candidates.routes.js";
 import { companyRoutes } from "../modules/companies/company.routes.js";
-import { questionRoutes } from "../modules/questions/questions.routes.js";
-import { testRoutes } from "../modules/tests/tests.routes.js";
+import { fileRoutes } from "../modules/files/files.routes.js";
 import { invitationRoutes } from "../modules/invitations/invitations.routes.js";
 import { linkRoutes } from "../modules/links/links.routes.js";
-import { attemptRoutes } from "../modules/attempts/attempts.routes.js";
+import { questionRoutes } from "../modules/questions/questions.routes.js";
 import { resultRoutes } from "../modules/results/results.routes.js";
-import { candidateRoutes } from "../modules/candidates/candidates.routes.js";
-import { fileRoutes } from "../modules/files/files.routes.js";
+import { testRoutes } from "../modules/tests/tests.routes.js";
+import { DomainError } from "../shared/domain-error.js";
+import { type AppConfig, readConfig } from "./config.js";
+import { buildLogger } from "./logger.js";
+import { authPlugin } from "./plugins/auth.js";
+import { dbPlugin } from "./plugins/db.js";
+import { healthRoutes } from "./routes/health.js";
 
 export interface AppOptions {
   /** يتجاوز قيم البيئة (للاختبارات). */

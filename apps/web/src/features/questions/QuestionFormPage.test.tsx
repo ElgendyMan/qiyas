@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** اختبارات نموذج السؤال الخاص (US-C4): التحقق قبل الحفظ عند الحقل، الأنواع الأربعة، المعاينة كالمتقدم، ورفض حذف المستخدم. */
 import { describe, expect, it } from "vitest";
-import { QuestionFormPage } from "./QuestionFormPage.js";
-import { alerts, buttonNamed, click, errorReply, fieldLabeled, mockApi, render, setValue, stubConfirm, submit, type ApiCall } from "../../testing/render.js";
 import { questionView } from "../../testing/fixtures.js";
+import { type ApiCall, alerts, buttonNamed, click, errorReply, fieldLabeled, mockApi, render, setValue, stubConfirm, submit } from "../../testing/render.js";
+import { QuestionFormPage } from "./QuestionFormPage.js";
 
 const CORRECT_REQUIRED = "حدّد إجابة صحيحة واحدة من الاختيارات.";
 const TITLE_AR = "نص السؤال بالعربية";

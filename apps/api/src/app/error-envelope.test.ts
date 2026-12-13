@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { describe, expect, it } from "vitest";
 import { createApp } from "./createApp.js";
 
 describe("الصيغة الموحدة للخطأ", () => {

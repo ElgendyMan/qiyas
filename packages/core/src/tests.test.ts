@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
 import type { FieldIssue } from "@qiyas/contracts";
+import { describe, expect, it } from "vitest";
 import {
   MAX_TEST_QUESTIONS,
   POINTS_MAX,
-  SECONDS_PER_QUESTION_MIN,
   roundPoints,
+  SECONDS_PER_QUESTION_MIN,
   testPace,
   validatePoints,
   validateTestRules,

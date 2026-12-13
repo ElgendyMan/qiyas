@@ -1,8 +1,8 @@
-import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
-import fp from "fastify-plugin";
 import cookie from "@fastify/cookie";
 import jwt from "@fastify/jwt";
 import { ERROR_CODES } from "@qiyas/contracts";
+import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
+import fp from "fastify-plugin";
 import { DomainError } from "../../shared/domain-error.js";
 
 export const SESSION_COOKIE = "qiyas_session";
@@ -63,7 +63,7 @@ export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = fp(async (app: 
     );
     const row = result.rows[0];
     // لا عضوية أو عضو معطل أو إصدار جلسة قديم أو شركة موقوفة → الجلسة مرفوضة في طلبه التالي
-    if (!row || row.status !== "active" || Number(row.session_version) !== payload.sv || row.company_status === "suspended") {
+    if (!row?.status || row.status !== "active" || Number(row.session_version) !== payload.sv || row.company_status === "suspended") {
       throw new DomainError(ERROR_CODES.UNAUTHORIZED);
     }
     request.authUser = {

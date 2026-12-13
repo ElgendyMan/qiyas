@@ -1,19 +1,20 @@
 /** قوالب الوظائف وقائمة الاختبارات (US-C5 وUS-C8): «استخدام القالب» ينشئ مسودة بنسخة مجمدة، والقائمة بالحالة والأرشفة والنسخ. */
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { validateTestRules } from "@qiyas/core/tests";
+
 import type { JobTemplateSummary, TestDetail, TestListQuery, TestListResponse, TestStatusName, TestSummary } from "@qiyas/contracts";
+import { validateTestRules } from "@qiyas/core/tests";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { testApi } from "../../shared/api.js";
-import { fieldNotes, issueText } from "../../shared/errors.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
+import { fieldNotes, issueText } from "../../shared/errors.js";
 import { formatDate } from "../../shared/format.js";
 import { countLabel } from "../../shared/plural.js";
-import { navigate, useHashRoute } from "../../shared/useHashRoute.js";
 import { Badge } from "../../shared/ui/Badge.js";
 import { Field } from "../../shared/ui/Field.js";
 import { Modal } from "../../shared/ui/Modal.js";
 import { Pagination } from "../../shared/ui/Pagination.js";
 import { Select } from "../../shared/ui/Select.js";
+import { navigate, useHashRoute } from "../../shared/useHashRoute.js";
 import { useQuestionLabels } from "../questions/labels.js";
 
 const PAGE_SIZE = 20;
@@ -175,7 +176,7 @@ export function TestsPage() {
     setStatus(next);
   }
 
-  async function useTemplate(template: JobTemplateSummary) {
+  async function applyTemplate(template: JobTemplateSummary) {
     setNotice("");
     setError(null);
     setBusy(template.id);
@@ -228,7 +229,7 @@ export function TestsPage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {templateList.map((template) => (
-              <TemplateCard key={template.id} template={template} disabled={busy !== null} onUse={(item) => void useTemplate(item)} />
+              <TemplateCard key={template.id} template={template} disabled={busy !== null} onUse={(item) => void applyTemplate(item)} />
             ))}
           </div>
         )}

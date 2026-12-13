@@ -1,7 +1,8 @@
 /** بيانات وهمية لاختبارات الواجهة بصيغة العقود: سؤال واختبار بأحواله، ودعوة ورابط وصفحة تعريف ومحاولة. */
+
+import { type ApplyIntro, type AttemptState, type CreatedLink, type InvitationCounts, type InvitationListResponse, type InvitationStatusName, type InvitationSummary, type JobTemplateSummary, type LinkSummary, type MeResponse, type QuestionListResponse, type QuestionSectionName, type QuestionShape, type QuestionSnapshot, type QuestionType, type QuestionView, type SpecialityName, type StartAttemptResponse, type TestDetail, type TestListResponse, type TestStatusName, type TestSummary, TRIAL_QUESTION } from "@qiyas/contracts";
 import { CONSENT_TEXT } from "@qiyas/core/consent";
 import { normalizeQuestion, snapshotOf } from "@qiyas/core/questions";
-import { TRIAL_QUESTION, type ApplyIntro, type AttemptState, type CreatedLink, type InvitationCounts, type InvitationListResponse, type InvitationStatusName, type InvitationSummary, type JobTemplateSummary, type LinkSummary, type MeResponse, type QuestionListResponse, type QuestionSectionName, type QuestionShape, type QuestionSnapshot, type QuestionType, type QuestionView, type SpecialityName, type StartAttemptResponse, type TestDetail, type TestListResponse, type TestStatusName, type TestSummary } from "@qiyas/contracts";
 
 let sequence = 0;
 /** معرف شكلي رباعي ( uuid ) مختلف لكل استدعاء. */

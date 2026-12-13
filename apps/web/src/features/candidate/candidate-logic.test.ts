@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
 import type { ApplyIdentity, ApplyIntro, AttemptQuestion } from "@qiyas/contracts";
+import { describe, expect, it } from "vitest";
 import { ApiClientError } from "../../shared/api.js";
-import { closedDetails, charsLeft, entryOfSaved, essayTextOf, formatCountdown, isAnswered, optionMark, optionText, questionText, remainingMs, saveBodyOf, startBody, stepOf } from "./candidate-logic.js";
+import { charsLeft, closedDetails, entryOfSaved, essayTextOf, formatCountdown, isAnswered, optionMark, optionText, questionText, remainingMs, saveBodyOf, startBody, stepOf } from "./candidate-logic.js";
 
 const STEP = { candidate: { name: "Sara", email: "sara@x.com" }, attempts: { used: 1, allowed: 3, remaining: 2 }, inProgress: false, trialNeeded: false };
 

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import { ERROR_CODES } from "@qiyas/contracts";
+import { describe, expect, it } from "vitest";
 import { assertMemberOfCompany } from "./tenant.js";
 
 describe("حارس العزل", () => {

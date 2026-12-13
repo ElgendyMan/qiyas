@@ -1,5 +1,5 @@
-import type { FastifyInstance } from "fastify";
 import type { HealthzResponse, ReadyzResponse } from "@qiyas/contracts";
+import type { FastifyInstance } from "fastify";
 
 export async function healthRoutes(app: FastifyInstance): Promise<void> {
   /** الصحة: هل العملية حية؟ لا تلمس القاعدة ولا أي تبعية. */

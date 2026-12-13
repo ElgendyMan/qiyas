@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /** اختبارات صفحة التعريف ودخول المتقدم (US-R1 إلى US-R3): لغة الدعوة، خطوة التعرف مع الرابط العام، الموافقة الإلزامية، السؤال التجريبي، البدء بجسم صحيح، والباب المغلق مع استكمال الجاري. */
-import { CONSENT_TEXT } from "@qiyas/core/consent";
+
 import type { ApplyIdentity, ApplyIdentityRequest, ApplyIntro } from "@qiyas/contracts";
+import { CONSENT_TEXT } from "@qiyas/core/consent";
 import { describe, expect, it } from "vitest";
 import { applyIntro, startResponse } from "../../testing/fixtures.js";
-import { alerts, buttonNamed, buttonsNamed, choose, click, errorReply, fieldLabeled, mockApi, render, setValue, submit, type ApiCall, type ApiReply } from "../../testing/render.js";
+import { type ApiCall, type ApiReply, alerts, buttonNamed, buttonsNamed, choose, click, errorReply, fieldLabeled, mockApi, render, setValue, submit } from "../../testing/render.js";
 import { ApplyPage } from "./ApplyPage.js";
 
 const INVITATION = "inv_a1b2c3d4";

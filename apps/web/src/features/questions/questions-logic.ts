@@ -1,5 +1,5 @@
 /** منطق تصفح قائمة الأسئلة: الفلاتر والبحث وترقيم الصفحات (US-C3) — مشترك بين التصفح وملتقط الباني. */
-import { QUESTION_SECTIONS, QUESTION_TYPES, SPECIALITIES, type QuestionListQuery, type QuestionSectionName, type QuestionType, type SpecialityName } from "@qiyas/contracts";
+import { QUESTION_SECTIONS, QUESTION_TYPES, type QuestionListQuery, type QuestionSectionName, type QuestionType, SPECIALITIES, type SpecialityName } from "@qiyas/contracts";
 
 export const PAGE_SIZE = 20;
 const LANGS = ["ar", "en", "both"] as const;

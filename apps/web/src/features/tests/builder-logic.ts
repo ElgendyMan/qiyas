@@ -1,6 +1,7 @@
 /** منطق الباني (US-C6 وUS-C7): صفوف الأسئلة ودرجاتها وترتيبها، ومسودة القواعد وتحققها الفوري — كله نقدي وقابل للاختبار. */
-import { MAX_TEST_QUESTIONS, TEST_REQUIRED_RULES, roundPoints, validatePoints, validateTestRules } from "@qiyas/core/tests";
+
 import type { FieldIssue, QuestionSnapshot, TestDetail, TestQuestionRef, UpdateTestRequest } from "@qiyas/contracts";
+import { MAX_TEST_QUESTIONS, roundPoints, TEST_REQUIRED_RULES, validatePoints, validateTestRules } from "@qiyas/core/tests";
 
 /** سطر سؤال في الباني: الدرجة نص كما كتبها المستخدم حتى لا يبتلع الحقل أصفاره العشرية أثناء الكتابة. */
 export interface BuilderRow {

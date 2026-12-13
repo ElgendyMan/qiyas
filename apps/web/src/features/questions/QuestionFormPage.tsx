@@ -1,18 +1,19 @@
 /** نموذج السؤال الخاص (US-C4): الأنواع الأربعة، تحقق قبل الحفظ عند الحقول، وسم «ينقص حقل»/«مستخدم»، ومعاينة كما يراها المتقدم. */
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { QUESTION_SECTIONS, QUESTION_TYPES, SPECIALITIES, type QuestionType, type QuestionView, type SpecialityName } from "@qiyas/contracts";
+
+import { QUESTION_SECTIONS, QUESTION_TYPES, type QuestionType, type QuestionView, SPECIALITIES, type SpecialityName } from "@qiyas/contracts";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { questionApi } from "../../shared/api.js";
-import { bannerFor, detailsOf, errorCode, fieldNotes, issueText } from "../../shared/errors.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
-import { navigate, useHashRoute } from "../../shared/useHashRoute.js";
+import { bannerFor, detailsOf, errorCode, fieldNotes, issueText } from "../../shared/errors.js";
 import { Badge } from "../../shared/ui/Badge.js";
 import { FieldError } from "../../shared/ui/FieldError.js";
 import { Modal } from "../../shared/ui/Modal.js";
 import { Select } from "../../shared/ui/Select.js";
-import { QuestionPreview } from "./QuestionPreview.js";
+import { navigate, useHashRoute } from "../../shared/useHashRoute.js";
 import { useQuestionLabels } from "./labels.js";
-import { MAX_OPTIONS, MIN_OPTIONS, draftIssues, emptyOption, fromQuestion, missingTitle, newDraft, previewSnapshot, toPayload, withType, type QuestionDraft } from "./question-form-logic.js";
+import { QuestionPreview } from "./QuestionPreview.js";
+import { draftIssues, emptyOption, fromQuestion, MAX_OPTIONS, MIN_OPTIONS, missingTitle, newDraft, previewSnapshot, type QuestionDraft, toPayload, withType } from "./question-form-logic.js";
 
 /** جذور الحقول التي يعرض النموذج أخطاءها عندها (وما عداها يُشرَح في الشريط). */
 const SHOWN = ["speciality", "section", "type", "difficulty", "title_ar", "title_en", "options", "correct_answer"];
@@ -37,7 +38,7 @@ export function QuestionFormPage({ id }: { id: string | null }) {
   // رجوع إلى القائمة كما تركها المستخدم (المصدر والفلاتر والصفحة) — يُمرَّر من صفحة التصفح
   const [backUrl] = useState(() => {
     const from = route.query.get("from");
-    return from && from.startsWith("/questions") ? from : "/questions?source=company";
+    return from?.startsWith("/questions") ? from : "/questions?source=company";
   });
   const [draft, setDraft] = useState<QuestionDraft>(newDraft);
   const [view, setView] = useState<QuestionView | null>(null);

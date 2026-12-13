@@ -4,16 +4,16 @@
  * لا يعتمد على node: حتى يُستورد في المتصفح مباشرة.
  */
 import {
+  type FieldIssue,
   QUESTION_SECTIONS,
   QUESTION_TYPES,
-  SPECIALITIES,
-  type FieldIssue,
   type QuestionOption,
   type QuestionSectionName,
   type QuestionShape,
   type QuestionSnapshot,
   type QuestionType,
   type QuestionView,
+  SPECIALITIES,
   type SpecialityName,
 } from "@qiyas/contracts";
 

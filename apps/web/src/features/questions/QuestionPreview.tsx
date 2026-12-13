@@ -1,6 +1,7 @@
 /** معاينة السؤال (US-C3 وUS-C4): بالصياغتين مع الإجابة الصحيحة والصعوبة والقسم، أو كما يراها المتقدم بلغة واحدة بلا إجابة. */
-import { CHOICE_TYPES, missingField } from "@qiyas/core/questions";
+
 import type { QuestionOption, QuestionSnapshot } from "@qiyas/contracts";
+import { CHOICE_TYPES, missingField } from "@qiyas/core/questions";
 import { Badge } from "../../shared/ui/Badge.js";
 import { useQuestionLabels } from "./labels.js";
 

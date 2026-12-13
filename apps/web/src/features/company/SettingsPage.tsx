@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
 import type { CompanySettings } from "@qiyas/contracts";
+import { type FormEvent, useEffect, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { companyApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";

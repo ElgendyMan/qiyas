@@ -2,8 +2,9 @@
  * التجزئة المتزامنة (~600ms بمعاملات OWASP) تُطفئ الخادم أثناء كل تسجيل/دخول/استعادة،
  * فتجري هنا في خيط منفصل ويبقى الخادم يستقبل الطلبات.
  * يعمل عبر tsx (كما يُشغَّل التطبيق كله) — الملف يُستورد بمعناه كوحدة ESM. */
-import { parentPort } from "node:worker_threads";
+
 import { randomBytes } from "node:crypto";
+import { parentPort } from "node:worker_threads";
 import { argon2id } from "@noble/hashes/argon2";
 
 const port = parentPort;

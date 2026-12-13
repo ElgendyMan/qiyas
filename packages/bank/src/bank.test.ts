@@ -1,8 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { bankQuestionId, testPace } from "@qiyas/core";
-import { isUuid } from "@qiyas/core";
 import { JOB_TEMPLATE_IDS, QUESTION_SECTIONS, SPECIALITIES } from "@qiyas/contracts";
-import { BANK_QUESTIONS, bankIntegrityErrors, BANK_BY_KEY, jobTemplateSummaries, JOB_TEMPLATES } from "./index.js";
+import { bankQuestionId, isUuid, testPace } from "@qiyas/core";
+import { describe, expect, it } from "vitest";
+import { BANK_BY_KEY, BANK_QUESTIONS, bankIntegrityErrors, JOB_TEMPLATES, jobTemplateSummaries } from "./index.js";
 
 /** التوزيع المخطط لكل تخصص: تقني 20، منطق 12، لغة 9، سلوك 9. */
 const SECTION_PLAN: Record<string, number> = { technical: 20, logical: 12, language: 9, behavioral: 9 };

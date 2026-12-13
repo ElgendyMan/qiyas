@@ -1,6 +1,6 @@
-import type { FastifyPluginAsync } from "fastify";
 import { ERROR_CODES } from "@qiyas/contracts";
 import { verifyFileLink } from "@qiyas/core";
+import type { FastifyPluginAsync } from "fastify";
 import { DomainError } from "../../shared/domain-error.js";
 import { readFileBytes } from "./files.service.js";
 

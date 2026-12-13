@@ -1,6 +1,7 @@
 /** تسميات تعدادات الأسئلة بلغة الواجهة — مشتركة بين التصفح والنموذج والباني. */
-import { useI18n } from "../../i18n/index.js";
+
 import type { QuestionSectionName, QuestionSnapshot, QuestionType, SpecialityName } from "@qiyas/contracts";
+import { useI18n } from "../../i18n/index.js";
 
 export function useQuestionLabels() {
   const { t, lang } = useI18n();

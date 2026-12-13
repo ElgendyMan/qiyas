@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useI18n } from "../../i18n/index.js";
 
 /** نافذة فوق المحتوى: تغلق بزر الإغلاق أو Esc أو نقرة على الخلفية؛ تُمرَّر داخلها إن طالت. */

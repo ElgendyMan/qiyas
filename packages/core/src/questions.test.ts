@@ -1,18 +1,18 @@
-import { describe, expect, it } from "vitest";
 import type { FieldIssue, QuestionShape } from "@qiyas/contracts";
+import { describe, expect, it } from "vitest";
 import {
   CHOICE_TYPES,
   ESSAY_MAX_ANSWER_CHARS,
   MAX_DIFFICULTY,
   MAX_OPTIONS,
   MIN_OPTIONS,
-  OPTION_ID_PATTERN,
-  TITLE_MAX_CHARS,
   missingField,
   normalizeQuestion,
+  OPTION_ID_PATTERN,
   questionView,
   sectionCounts,
   snapshotOf,
+  TITLE_MAX_CHARS,
   validateQuestionShape,
 } from "./questions.js";
 

@@ -2,7 +2,7 @@
  * بنك الأسئلة (المشترك، للقراءة) والأسئلة الخاصة (US-C3 وUS-C4).
  * القاعدة 4: السؤال الذي دخل اختبارًا منشورًا لا يُحذف — وسم «مستخدم» ورفض برسالة واضحة.
  */
-import type { Pool, PoolClient, QueryResultRow } from "pg";
+
 import {
   ERROR_CODES,
   type QuestionListQuery,
@@ -10,6 +10,7 @@ import {
   type QuestionView,
 } from "@qiyas/contracts";
 import { isUuid, normalizeQuestion, questionView, validateQuestionShape } from "@qiyas/core";
+import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { audit } from "../../shared/audit.js";
 import { DomainError } from "../../shared/domain-error.js";
 import { fieldError } from "../../shared/field-error.js";

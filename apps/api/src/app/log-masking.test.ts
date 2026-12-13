@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildLogger } from "./logger.js";
 import { createApp } from "./createApp.js";
+import { buildLogger } from "./logger.js";
 
 /** اختبار آلي لمعيار الخروج: السجل الذي يحوي بريدًا يظهر مقنَّعًا. */
 describe("تقنيع السجلات", () => {

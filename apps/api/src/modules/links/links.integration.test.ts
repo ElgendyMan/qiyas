@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { FastifyInstance } from "fastify";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import type { CreatedLink, FieldErrorsDetails, LinkSummary, TestDetail } from "@qiyas/contracts";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../app/createApp.js";
 import { setupCompany, setupPendingCompany, type TestCompany } from "../../testing/company.js";
 import { createTest } from "../../testing/m2.js";
@@ -167,7 +167,7 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
       { expires_at: future(1) },
       { max_uses: 10 },
       { max_uses: 10, expires_at: 1893456000000 },
-      { max_uses: 10, expires_at: "2026" + "1".repeat(40) },
+      { max_uses: 10, expires_at: `2026${"1".repeat(40)}` },
     ]) {
       const res = await create(test.id, body as Loose);
       expectError(res, 400, "VALIDATION");
@@ -418,7 +418,7 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
   });
 
   it("رمز مجهول أو غير صالح لا يفتح شيئًا (404) ولا يكشف وجوده", async () => {
-    for (const token of ["A".repeat(43), "short", "has spaces and symbols!", "…" + "x".repeat(30)]) {
+    for (const token of ["A".repeat(43), "short", "has spaces and symbols!", `…${"x".repeat(30)}`]) {
       expectError(await intro(token), 404, "NOT_FOUND");
       expectError(await app.inject({ method: "POST", url: "/api/attempts/start", payload: { public_link_token: token, consent: true, locale: "ar" } }), 404, "NOT_FOUND");
     }

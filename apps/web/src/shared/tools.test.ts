@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { I18nValue } from "../i18n/index.js";
 import ar from "../i18n/ar.json";
 import en from "../i18n/en.json";
+import type { I18nValue } from "../i18n/index.js";
 import { formatDate, formatDateTime } from "./format.js";
 import { countLabel } from "./plural.js";
 import { toQuery } from "./query.js";

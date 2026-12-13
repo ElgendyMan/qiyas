@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { type FormEvent, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { authApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
-import { navigate } from "../../shared/useHashRoute.js";
 import { Field } from "../../shared/ui/Field.js";
+import { navigate } from "../../shared/useHashRoute.js";
 
 export function ResetPasswordPage({ token }: { token: string }) {
   const { t } = useI18n();

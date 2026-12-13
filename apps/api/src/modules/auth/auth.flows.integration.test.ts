@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { FastifyInstance } from "fastify";
 import { tmpdir } from "node:os";
-import { activateCompany } from "../companies/company.service.js";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../app/createApp.js";
 import { jar } from "../../testing/jar.js";
 import { hashParam } from "../../testing/links.js";
+import { activateCompany } from "../companies/company.service.js";
 
 /** حلقة الهوية كاملة على قاعدة حقيقية بعد الهجرة (تعمل عند تحديد DATABASE_URL كما في خط التكامل). */
 const url = process.env.DATABASE_URL;

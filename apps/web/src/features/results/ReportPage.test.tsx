@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /** صفحة التقرير (US-C12): الخلاصة وإشارات الجلسة بصياغة إشارة والأسئلة بالصحيحة وفتح السيرة برابط موقّع. */
-import { describe, expect, it, vi } from "vitest";
+
 import type { CandidateReport } from "@qiyas/contracts";
-import { ReportPage } from "./ReportPage.js";
+import { describe, expect, it, vi } from "vitest";
 import { buttonNamed, click, mockApi, render } from "../../testing/render.js";
+import { ReportPage } from "./ReportPage.js";
 
 const report: CandidateReport = {
   test: { id: "t1", title_ar: "اختبار الواجهات", title_en: null, pass_threshold_pct: 60 },

@@ -2,8 +2,9 @@
  * قوالب الوظائف الثلاثة (US-C5) — بيانات إصدارية تشير إلى مفاتيح ثابتة في البنك.
  * القالب ليس سطرًا في قاعدة البيانات: تعديل القالب = تعديل إصدار من المستودع، والاختبارات المنشورة لا تتأثر (لقطات).
  */
-import { sectionCounts } from "@qiyas/core";
+
 import type { JobTemplate, JobTemplateId, JobTemplateSummary, QuestionSectionName, SpecialityName } from "@qiyas/contracts";
+import { sectionCounts } from "@qiyas/core";
 import type { BankQuestion } from "./define.js";
 
 export interface TemplateTexts {

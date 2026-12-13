@@ -1,6 +1,7 @@
 /** منطق صفحة النتائج (US-C11 وUS-C14): العدادات والفرز والفلترة والوقت المتبقي من وقت الخادم، وتصدير CSV بترميز UTF-8 مع BOM. */
-import { csvNumber, toCsv } from "@qiyas/core/csv";
+
 import type { ComparisonRow, PipelineStage } from "@qiyas/contracts";
+import { csvNumber, toCsv } from "@qiyas/core/csv";
 
 /** مفاتيح الفرز بالنقر على رأس العمود؛ الافتراضي الدرجة تنازليًا. */
 export type SortKey = "name" | "score" | "stage" | "submitted" | "switches";

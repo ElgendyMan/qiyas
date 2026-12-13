@@ -1,7 +1,8 @@
 /** بذر بنك الأسئلة: رفع فعلّي (upsert) بمعرفات ثابتة — إعادة التشغيل تحدّث المحتوى ولا تكرّر الصفوف.
  *  دالة واحدة يستدعيها أمر البذر وخط التكامل قبل اختبارات بنك الأسئلة (المعلم الثاني). */
+
+import { BANK_MIN_PER_SPECIALITY, BANK_QUESTIONS, bankIntegrityErrors } from "@qiyas/bank";
 import type { Pool } from "pg";
-import { BANK_QUESTIONS, BANK_MIN_PER_SPECIALITY, bankIntegrityErrors } from "@qiyas/bank";
 import { inTransaction } from "../../shared/transaction.js";
 
 export interface SeedBankResult {

@@ -5,11 +5,12 @@
  * - النشر (القاعدة 5): معاملة تملأ اللقطات الناقطة من المصدر في لحظتها ثم تجمّد البنية.
  * - القواعد بعد النشر: تعديلها حتى أول محاولة فقط. الأرشفة (البند 14): توقف الروابط والدعوات وتحفظ النتائج.
  */
-import type { Pool, PoolClient, QueryResultRow } from "pg";
+
+import { BANK_BY_KEY, JOB_TEMPLATES, jobTemplateSummaries } from "@qiyas/bank";
 import {
-  ERROR_CODES,
   type CreateTestRequest,
   type DeletedResponse,
+  ERROR_CODES,
   type FieldIssue,
   type JobTemplateSummary,
   type QuestionShape,
@@ -22,18 +23,18 @@ import {
   type TestSummary,
   type UpdateTestRequest,
 } from "@qiyas/contracts";
-import { BANK_BY_KEY, JOB_TEMPLATES, jobTemplateSummaries } from "@qiyas/bank";
 import {
   isUuid,
   MAX_TEST_QUESTIONS,
   roundPoints,
   sectionCounts,
   snapshotOf,
-  testPace,
   TEST_REQUIRED_RULES,
+  testPace,
   validatePoints,
   validateTestRules,
 } from "@qiyas/core";
+import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { audit } from "../../shared/audit.js";
 import { DomainError } from "../../shared/domain-error.js";
 import { fieldError } from "../../shared/field-error.js";

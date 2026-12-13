@@ -2,11 +2,12 @@
  * كود 6 أرقام يُخزن بصمةً، صالح 10 دقائق، 5 محاولات إدخال، مهلة بين إعادة الإرسال،
  * وحدود لكل بريد ولكل IP — نجاحه يمنح تذكرة قصيرة العمر يشترطها start للبدء والاستكمال.
  * الدعوة الشخصية لا تحتاج شيئًا من هذا: رمزها غير قابل للتخمين أصلًا. */
-import type { Pool, PoolClient } from "pg";
+
 import { randomInt } from "node:crypto";
-import { hashToken } from "@qiyas/core";
-import { DomainError } from "../../shared/domain-error.js";
 import { ERROR_CODES } from "@qiyas/contracts";
+import { hashToken } from "@qiyas/core";
+import type { Pool, PoolClient } from "pg";
+import { DomainError } from "../../shared/domain-error.js";
 
 /** صلاحية الكود، تذكرة البدء، مهلة إعادة الإرسال، الحد الأدنى بين الأكواد. */
 export const CONFIRM_CODE_TTL_MIN = 10;
@@ -99,7 +100,7 @@ export async function verifyConfirmCode(
   ).rows[0];
   const badCode = () =>
     fieldError("code", "الكود غير صحيح أو منتهي؛ اطلب كودًا جديدًا.", "The code is incorrect or expired; request a new one.");
-  if (!row || !row.confirm_code_hash) badCode();
+  if (!row?.confirm_code_hash) badCode();
   if (new Date(row.confirm_expires_at).getTime() <= Date.now()) badCode();
   if (Number(row.confirm_attempts) >= CONFIRM_MAX_INPUT_ATTEMPTS) badCode();
   if (hashToken(input.code.trim()) !== row.confirm_code_hash) {
@@ -133,7 +134,7 @@ export async function consumeTicket(pool: Pool | PoolClient, companyId: string, 
       [companyId, normalized],
     )
   ).rows[0];
-  if (!row || !row.confirm_ticket) return false;
+  if (!row?.confirm_ticket) return false;
   if (new Date(row.confirm_ticket_expires_at).getTime() <= Date.now()) return false;
   if (hashToken(ticket) !== row.confirm_ticket) return false;
   // تُستهلك فور البدء: لا تصلح لبدء ثانٍ

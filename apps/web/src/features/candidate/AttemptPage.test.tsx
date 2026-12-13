@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /** اختبارات صفحة المحاولة (US-R4 إلى R8 والقاعدة 1 والقاعدة 9): لغة المحاولة من الخادم، سؤال واحد مع تنقّل وقفز وإجابة، الحفظ التلقائي وإعادة المحاولته والاستكمال، إشارات الجلسة، والمراجعة والتسليم المؤكد. */
+
+import type { AttemptState } from "@qiyas/contracts";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AttemptState } from "@qiyas/contracts";
 import { attemptState, nextId } from "../../testing/fixtures.js";
-import { alerts, buttonNamed, choose, click, errorReply, mockApi, render, setValue, tick, type ApiCall, type ApiReply } from "../../testing/render.js";
+import { type ApiCall, type ApiReply, alerts, buttonNamed, choose, click, errorReply, mockApi, render, setValue, tick } from "../../testing/render.js";
 import { AttemptPage } from "./AttemptPage.js";
 
 const TOKEN = "att_0123456789abcdef0123456789abcdef";

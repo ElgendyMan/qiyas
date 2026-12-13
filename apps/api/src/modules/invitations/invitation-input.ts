@@ -1,5 +1,5 @@
 /** إدخال الدعوات (US-C9): قائمة بريد لصقًا أو نص ملف CSV — فحص الصياغة وتكرار الدفعة وحد الدفعة قبل أي إرسال. */
-import { ERROR_CODES, MAX_INVITATION_BATCH, type FieldIssue } from "@qiyas/contracts";
+import { ERROR_CODES, type FieldIssue, MAX_INVITATION_BATCH } from "@qiyas/contracts";
 import { DomainError } from "../../shared/domain-error.js";
 
 /** صيغة البريد نفسها المفروضة في قاعدة البيانات على المرشحين وأعضاء الفريق (Constraints). */

@@ -1,6 +1,7 @@
 /** نقطة دخول الخدمة: تُنشئ التطبيق وتستمع، وتغلق أصلًا عند إشارة الإيقاف. */
-import { createApp } from "./app/createApp.js";
+
 import { readConfig } from "./app/config.js";
+import { createApp } from "./app/createApp.js";
 
 const config = readConfig();
 const app = await createApp({ config });

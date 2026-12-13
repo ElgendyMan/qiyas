@@ -1,18 +1,33 @@
-# بناء الحزم في مرحلة، وتشغيل خفيف في مرحلة ثانية
+# (المرحلة 5-ب) بناء متعدد المراحل: بناء الواجهة، وتشغيل بتبعيات إنتاج فقط
+# ومستخدم غير جذري — لا أدوات تطوير ولا جذر في صورة التشغيل.
 FROM node:22-alpine AS build
 WORKDIR /app
 RUN corepack enable
-COPY package.json pnpm-workspace.yaml tsconfig.base.json vitest.config.ts ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json vitest.config.ts ./
 COPY apps apps
 COPY packages packages
 COPY e2e/package.json e2e/package.json
-RUN pnpm install --no-frozen-lockfile
+# القفل مُلتزم: ما رفع إصدارًا لم يُقفل في CI لا يُبنى هنا أصلًا
+RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @qiyas/web build
+
+FROM node:22-alpine AS deps
+WORKDIR /app
+RUN corepack enable
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps apps
+COPY packages packages
+COPY e2e/package.json e2e/package.json
+# تبعيات الإنتاج وحدها
+RUN pnpm install --frozen-lockfile --prod
 
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-RUN corepack enable
-COPY --from=build /app ./
+RUN addgroup -S qiyas && adduser -S qiyas -G qiyas \
+    && mkdir -p /app/storage /app/outbox && chown -R qiyas:qiyas /app
+COPY --from=build --chown=qiyas:qiyas /app/apps/web/dist /app/apps/web/dist
+COPY --from=deps --chown=qiyas:qiyas /app /app
+USER qiyas
 EXPOSE 8080
 CMD ["pnpm", "--filter", "@qiyas/api", "start"]

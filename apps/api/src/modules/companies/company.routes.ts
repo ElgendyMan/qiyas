@@ -1,10 +1,10 @@
-import type { FastifyPluginAsync } from "fastify";
 import { ERROR_CODES } from "@qiyas/contracts";
+import type { FastifyPluginAsync } from "fastify";
 import { requireActiveCompany, requireRole } from "../../app/plugins/auth.js";
 import { DomainError } from "../../shared/domain-error.js";
-import { getCompanySettings, inviteMember, listMembers, updateCompany, updateMemberStatus } from "./company.service.js";
-import { inviteMemberSchema, updateCompanySchema, updateMemberSchema } from "./company.schemas.js";
 import { readFileBytes, storeFile } from "../files/files.service.js";
+import { inviteMemberSchema, updateCompanySchema, updateMemberSchema } from "./company.schemas.js";
+import { getCompanySettings, inviteMember, listMembers, updateCompany, updateMemberStatus } from "./company.service.js";
 
 export interface CompanyRoutesOptions {
   storageDir: string;

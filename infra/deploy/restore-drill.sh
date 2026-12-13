@@ -20,7 +20,10 @@ command -v psql >/dev/null 2>&1 || { echo "[FAIL] psql غير متاح"; exit 1;
 DATABASE_URL="${1:-${DATABASE_URL:?حدد DATABASE_URL أو مرره أولًا}}"
 DRILL_DATABASE="${2:-qiyas_drill}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/qiyas}"
+# (المرحلة 4-و) استخراج الخادم من كل صيغ الاتصال: postgres://user:pass@host/db
+# أو unix-socket postgresql://postgres@/db?host=/path — كلا النمطين.
 HOST="$(printf '%s' "$DATABASE_URL" | sed -n 's/.*host=\([^& ]*\).*/\1/p')"
+[ -n "$HOST" ] || HOST="$(printf '%s' "$DATABASE_URL" | sed -n 's#^postgres[^:]*://[^@]*@\([^/?]*\)/.*#\1#p')"
 [ -n "$HOST" ] || HOST=/tmp/qiyas-pgdata
 
 LATEST="$(ls -1t "$BACKUP_DIR"/qiyas-*.sql.gz | head -1)"
@@ -28,6 +31,9 @@ LATEST="$(ls -1t "$BACKUP_DIR"/qiyas-*.sql.gz | head -1)"
 echo "[PASS] أحدث نسخة: $LATEST"
 # ملف الجرد الذي كتبه النسخ وقت نسخه: به تُطابق الاستعادة، لا القاعدة الحية التي لا تتوقف عن التغير
 MANIFEST="${LATEST%.sql.gz}.counts"
+# (المرحلة 4-و) الملفات المرفوعة: تُستعاد كذلك إن كانت النسخة تحويها
+FILES_ARCHIVE="$(printf '%s' "$LATEST" | sed -n 's/\(.*\)qiyas-\([0-9-]*\)\.sql\.gz/\1qiyas-files-\2.tar.gz/p')"
+STORAGE_DIR="${STORAGE_DIR:-/var/lib/qiyas/storage}"
 if [ ! -f "$MANIFEST" ]; then
   echo "[FAIL] لا ملف جرد للنسخة ($MANIFEST) — شغّل backup.sh فيكتبه مع كل نسخة"; exit 1
 fi
@@ -38,6 +44,18 @@ psql "$DATABASE_URL" -c "DROP DATABASE IF EXISTS $DRILL_DATABASE" >/dev/null
 psql "$DATABASE_URL" -c "CREATE DATABASE $DRILL_DATABASE" >/dev/null
 gunzip -c "$LATEST" | psql "$DRILL_URL" >/dev/null
 echo "[PASS] استعادة النسخة إلى قاعدة الفحص $DRILL_DATABASE"
+
+# (المرحلة 4-و) استعادة الملفات المرفوعة إن كانت نسخة الملفات موجودة
+if [ -f "$FILES_ARCHIVE" ]; then
+  mkdir -p "$STORAGE_DIR"
+  if tar -xzf "$FILES_ARCHIVE" -C "$STORAGE_DIR" 2>/dev/null; then
+    echo "[PASS] استعادة الملفات المرفوعة إلى $STORAGE_DIR"
+  else
+    echo "[FAIL] فك ضغط نسخة الملفات فشل ($FILES_ARCHIVE)"; FAILED=1
+  fi
+else
+  echo "[INFO] لا نسخة ملفات مطابقة — قاعدة بلا مرفوعات (طبيعي قبل أول رفع)"
+fi
 
 # جرد النسخة بصيغة psql غير المحاذية: «جدول|عدد» — فالفاصل عمودي لا مسافة
 while IFS='|' read -r table expected; do

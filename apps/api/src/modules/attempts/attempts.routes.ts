@@ -1,5 +1,5 @@
 /** مسارات دخول المتقدم — عامة بلا جلسة (US-R1): التعريف، التعرف، البدء، حالة المحاولة، حفظ الإجابات والتسليم (US-R4 إلى R8)، وإشارات الجلسة (US-R7). */
-import type { FastifyPluginAsync } from "fastify";
+
 import type {
   ApplyIdentity,
   ApplyIdentityRequest,
@@ -14,6 +14,7 @@ import type {
   SubmitAttemptResponse,
   VerifyConfirmCodeResponse,
 } from "@qiyas/contracts";
+import type { FastifyPluginAsync } from "fastify";
 import { applyIdentitySchema, attemptEventSchema, saveAnswerSchema, startAttemptSchema, submitAttemptSchema } from "./attempts.schemas.js";
 import { applyIdentity, applyIntro, attemptState, loadEntryPublic, recordEvent, saveAnswer, startAttempt, submitAttempt } from "./attempts.service.js";
 import { requestConfirmCode, verifyConfirmCode } from "./confirm-code.js";

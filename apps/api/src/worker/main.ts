@@ -1,13 +1,13 @@
 /** نقطة دخول العامل الخلفي: دورة مسح مستمرة بفاصل قابل للضبط، وإيقاف أصل عند الإشارة. */
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildLogger } from "../app/logger.js";
-import { readConfig } from "../app/config.js";
-import { createPool } from "@qiyas/db";
 import { maskEmail } from "@qiyas/core";
+import { createPool } from "@qiyas/db";
+import { readConfig } from "../app/config.js";
+import { buildLogger } from "../app/logger.js";
 import { renderEmail } from "../shared/email-templates.js";
 import { sendSmtpMail } from "../shared/smtp.js";
-import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue, reclaimStuckSending, scrubSentPayloads, type SendEmail } from "./sweepers.js";
+import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue, reclaimStuckSending, type SendEmail, scrubSentPayloads } from "./sweepers.js";
 
 const config = readConfig();
 if (!config.databaseUrl) {

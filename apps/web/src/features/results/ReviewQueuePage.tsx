@@ -1,6 +1,7 @@
 /** طابور مراجعة الإجابات المقالية (US-C13): المعلَّق أقدمه أولًا، والمصحح يمنح الدرجة كاملة أو جزءًا، ودرجة المحاولة تتحول من مبدئية إلى نهائية بعد آخر مقالي (القاعدة 6 والبند 8). */
-import { useCallback, useEffect, useState } from "react";
+
 import type { ReviewGradeResponse, ReviewQueueItem } from "@qiyas/contracts";
+import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { resultsApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";

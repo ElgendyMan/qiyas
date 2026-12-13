@@ -1,13 +1,14 @@
 /** تقرير المتقدم (US-C12): الدرجة وقرارها، وتفصيل سؤالًا بسؤال مع الإجابة الصحيحة، وإشارات الجلسة بصياغة إشارة (القاعدة 7)، والسيرة وملاحظات الفريق في الصفحة نفسها. */
-import { useEffect, useState, type ReactNode } from "react";
+
 import type { CandidateReport, ReportQuestion } from "@qiyas/contracts";
+import { type ReactNode, useEffect, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
-import { useQuestionLabels } from "../questions/labels.js";
 import { applicantApi, resultsApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { formatDateTime } from "../../shared/format.js";
-import { navigate } from "../../shared/useHashRoute.js";
 import { Badge } from "../../shared/ui/Badge.js";
+import { navigate } from "../../shared/useHashRoute.js";
+import { useQuestionLabels } from "../questions/labels.js";
 
 const BUTTON = "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";
 const STAGES = { new: "slate", tested: "sky", interview: "amber", accepted: "green", rejected: "red" } as const;

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** اختبارات صفحة تصفح الأسئلة (US-C3): الصفحات والبحث الحي وثبات الفلاتر، الوسوم، المعاينة، ورفض حذف المستخدم. */
 import { describe, expect, it } from "vitest";
-import { QuestionsPage } from "./QuestionsPage.js";
-import { alerts, buttonNamed, buttonsNamed, click, errorReply, mockApi, render, setValue, stubConfirm, tick, type ApiCall } from "../../testing/render.js";
 import { listPage, questionView } from "../../testing/fixtures.js";
+import { type ApiCall, alerts, buttonNamed, buttonsNamed, click, errorReply, mockApi, render, setValue, stubConfirm, tick } from "../../testing/render.js";
+import { QuestionsPage } from "./QuestionsPage.js";
 
 function tab(host: HTMLElement, name: string): HTMLButtonElement {
   const found = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((item) => item.textContent?.trim() === name);

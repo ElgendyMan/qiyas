@@ -1,8 +1,8 @@
 import type { FastifyPluginAsync } from "fastify";
 import { requireActiveCompany, requireRole } from "../../app/plugins/auth.js";
 import { fieldError } from "../../shared/field-error.js";
-import { candidateProfile, changeStage, cvDownloadUrl, deleteCandidate, uploadCv } from "./candidates.service.js";
 import { stageChangeSchema } from "./candidates.schemas.js";
+import { candidateProfile, changeStage, cvDownloadUrl, deleteCandidate, uploadCv } from "./candidates.service.js";
 
 export interface CandidateRoutesOptions {
   storageDir: string;

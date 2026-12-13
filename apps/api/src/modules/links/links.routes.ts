@@ -1,6 +1,7 @@
 /** مسارات الروابط العامة (US-C10): إنشاء بسقف وانتهاء إلزاميين، قائمة، وإيقاف/استئناف — للمالك ومسؤول الموارد. */
+
+import type { CreatedLink, CreateLinkRequest, LinkSummary, UpdateLinkRequest } from "@qiyas/contracts";
 import type { FastifyPluginAsync } from "fastify";
-import type { CreateLinkRequest, CreatedLink, LinkSummary, UpdateLinkRequest } from "@qiyas/contracts";
 import { requireActiveCompany, requireRole } from "../../app/plugins/auth.js";
 import type { Actor } from "../tests/tests.service.js";
 import { createLinkSchema, updateLinkSchema } from "./links.schemas.js";

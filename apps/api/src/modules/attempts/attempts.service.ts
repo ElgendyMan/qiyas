@@ -7,14 +7,11 @@
  * - المحاولة الجارة تُستكمل (رمز جديد، لا محاولة جديدة ولا استهلاك للرابط) بلغتها التي بدأت بها؛
  *   ومن بدأ من رابط مغلق (إيقاف أو انتهاء أو استنفاد) يستكمل محاولته الجارية ببريده ولا يبدأ أخرى.
  */
-import type { Pool, PoolClient, QueryResultRow } from "pg";
+
 import {
-  ERROR_CODES,
-  TRIAL_QUESTION,
   type ApplyIdentity,
   type ApplyIdentityRequest,
   type ApplyIntro,
-  type AttemptClosure,
   type AttemptEventResponse,
   type AttemptEventTypeName,
   type AttemptQuestion,
@@ -23,20 +20,22 @@ import {
   type AttemptTestInfo,
   type EntryClosedDetails,
   type EntryClosedReason,
+  ERROR_CODES,
   type SaveAnswerRequest,
   type SaveAnswerResponse,
-  type SavedAnswer,
   type StartAttemptRequest,
   type StartAttemptResponse,
   type SubmitAttemptResponse,
+  TRIAL_QUESTION,
 } from "@qiyas/contracts";
 import { CONSENT_TEXT, ESSAY_MAX_ANSWER_CHARS, generateToken, gradeAttempt, hashToken, shuffled } from "@qiyas/core";
+import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { DomainError } from "../../shared/domain-error.js";
 import { fieldError } from "../../shared/field-error.js";
-import { inTransaction } from "../../shared/transaction.js";
 import { enqueueSubmissionEmails } from "../../shared/submission-mail.js";
-import { jobTitleOf } from "../sharing/access.js";
+import { inTransaction } from "../../shared/transaction.js";
 import { isEmail, nameFromEmail, normalizeEmail } from "../invitations/invitation-input.js";
+import { jobTitleOf } from "../sharing/access.js";
 import { consumeTicket } from "./confirm-code.js";
 
 type Db = Pool | PoolClient;
@@ -155,7 +154,7 @@ async function loadEntry(db: Db, token: string, lock: boolean, resumer: string |
   const company = companyContext(link);
   // (المرحلة 2e) الشركة عطّلت الروابط العامة: الباب كله مغلق (الدعوات الشخصية تعمل)؛
   // ومن له محاولة جارية يستكملها كالمعتاد.
-  if (Boolean(link.public_links_disabled) && !(await resumableFromLink(db, link, resumer))) throw closed("paused", company, test, "public_link");
+  if (link.public_links_disabled && !(await resumableFromLink(db, link, resumer))) throw closed("paused", company, test, "public_link");
   if (test.status !== "published") throw closed("test_unavailable", company, test, "public_link");
   // (المرحلة 4-ب) شركة موقوفة: الدخول الجديد يُغلق، ومن له محاولة جارية يستكملها (بياناته لا تضيع)
   if (link.company_status === "suspended" && !(await resumableFromLink(db, link, resumer))) throw closed("test_unavailable", company, test, "public_link");

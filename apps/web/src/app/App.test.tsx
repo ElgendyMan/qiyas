@@ -3,7 +3,7 @@
 import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { applyIntro, attemptState, invitationList, meResponse, testDetail } from "../testing/fixtures.js";
-import { buttonNamed, buttonsNamed, click, errorReply, mockApi, render, tick, type ApiCall } from "../testing/render.js";
+import { type ApiCall, buttonNamed, buttonsNamed, click, errorReply, mockApi, render, tick } from "../testing/render.js";
 import { App } from "./App.js";
 
 const INVITE = "inv_a1b2c3d4";

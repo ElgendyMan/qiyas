@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { FastifyInstance, InjectOptions } from "fastify";
 import { tmpdir } from "node:os";
-import type { CreatedLink, InvitationListResponse, LinkSummary, QuestionListResponse, QuestionView, StartAttemptResponse, TestDetail, TestListResponse } from "@qiyas/contracts";
 import { BANK_QUESTIONS } from "@qiyas/bank";
+import type { CreatedLink, InvitationListResponse, LinkSummary, QuestionListResponse, QuestionView, StartAttemptResponse, TestDetail, TestListResponse } from "@qiyas/contracts";
 import { hashToken } from "@qiyas/core";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app/createApp.js";
 import { activateCompany } from "../modules/companies/company.service.js";
 import { seedBank } from "../modules/questions/bank-seed.js";

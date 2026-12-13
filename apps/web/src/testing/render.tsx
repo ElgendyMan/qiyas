@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** أدوات اختبار مكوّنات الواجهة: تركيب داخل مزوّد الترجمة، عميل واجهة وهمي يسجّل النداءات، وأحداث نموذج يقرأها React. */
-import { act } from "react";
+
 import type { ReactNode } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, vi } from "vitest";
 import { I18nProvider, type Lang } from "../i18n/index.js";

@@ -1,11 +1,14 @@
 /** صفحة أداء الاختبار (US-R4 إلى R8 والقواعد 1 و6 و7): سؤال واحد في الشاشة مع تنقّل وقفز، وعداد تقديري يُصحح من وقت الخادم، وحفظ تلقائي لا يفقد ما كُتب، وإشارات الجلسة، ومراجعة وتسليم مؤكد. */
-import { useEffect, useRef, useState, type ClipboardEvent } from "react";
+
 import type { AttemptQuestion, AttemptState } from "@qiyas/contracts";
+import { type ClipboardEvent, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { candidateApi } from "../../shared/api.js";
-import { errorCode } from "../../shared/errors.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
+import { errorCode } from "../../shared/errors.js";
 import {
+  type AnswerEntry,
+  type AnswerPayload,
   charsLeft,
   ESSAY_DEBOUNCE_MS,
   entryOfSaved,
@@ -18,13 +21,11 @@ import {
   optionMark,
   optionText,
   questionText,
-  remainingMs,
   RESYNC_MS,
   RETRY_FAILED_MS,
+  remainingMs,
   SAVE_RETRY_MS,
   saveBodyOf,
-  type AnswerEntry,
-  type AnswerPayload,
 } from "./candidate-logic.js";
 
 const BUTTON = "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";
@@ -130,7 +131,7 @@ export function AttemptPage({ token }: { token: string }) {
     for (let attempt = 0; ; attempt += 1) {
       const entry = entriesRef.current[questionId];
       // لا مدخل، أو مدخل أحدث يتولى إرسالَه تشغيلُه الخاص، أو تخُلّي عنه: لا إرسال
-      if (!entry || entry.status !== "saving") return;
+      if (entry?.status !== "saving") return;
       const question = stateRef.current?.questions.find((item) => item.id === questionId);
       if (!question) return;
       try {
@@ -160,7 +161,7 @@ export function AttemptPage({ token }: { token: string }) {
   const sendEntry = (questionId: string) => {
     window.clearTimeout(essayTimers.current[questionId]);
     const entry = entriesRef.current[questionId];
-    if (!entry || entry.status !== "pending") return;
+    if (entry?.status !== "pending") return;
     put(questionId, { ...entry, status: "saving" });
     enqueue(questionId);
   };

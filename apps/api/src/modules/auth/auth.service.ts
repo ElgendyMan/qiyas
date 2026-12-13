@@ -1,10 +1,9 @@
 import { randomBytes } from "node:crypto";
-import type { Pool } from "pg";
 import {
-  ERROR_CODES,
-  companyStatusName,
   type AcceptInviteRequest,
   type AcceptInviteResponse,
+  companyStatusName,
+  ERROR_CODES,
   type ForgotPasswordRequest,
   type LoginRequest,
   type LoginResponse,
@@ -12,10 +11,11 @@ import {
   type RegisterResponse,
 } from "@qiyas/contracts";
 import { generateToken, hashToken, webUrl } from "@qiyas/core";
+import type { Pool } from "pg";
+import type { AuthUser, SessionPayload } from "../../app/plugins/auth.js";
 import { audit } from "../../shared/audit.js";
 import { DomainError } from "../../shared/domain-error.js";
-import type { AuthUser, SessionPayload } from "../../app/plugins/auth.js";
-import { MAX_FAILED_BEFORE_DELAY, activeFailures, retryAfterSec } from "./lockout.js";
+import { activeFailures, MAX_FAILED_BEFORE_DELAY, retryAfterSec } from "./lockout.js";
 import { DUMMY_HASH, hashPassword, verifyPassword } from "./password.js";
 
 export interface AuthDeps {

@@ -2,8 +2,9 @@
  * أدوات تعريف بذور البنك: صفوف مختصرة تتحول إلى أسئلة كاملة بمعرفات ثابتة (UUIDv5 من المفتاح).
  * أي صف لا يطابق شكل نوعه يرمي خطأً وقت التحميل، فلا يصل سؤال فاسد إلى القاعدة أبدًا.
  */
-import { bankQuestionId, validateQuestionShape } from "@qiyas/core";
+
 import type { QuestionOption, QuestionSectionName, QuestionShape, SpecialityName } from "@qiyas/contracts";
+import { bankQuestionId, validateQuestionShape } from "@qiyas/core";
 
 export interface BankQuestion {
   id: string;

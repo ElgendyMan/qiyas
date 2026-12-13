@@ -1,8 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
 import type { MeResponse } from "@qiyas/contracts";
-import { useI18n } from "../i18n/index.js";
-import { authApi } from "../shared/api.js";
-import { matchPath, navigate, useHashRoute } from "../shared/useHashRoute.js";
+import { useCallback, useEffect, useState } from "react";
 import { AcceptInvitePage } from "../features/auth/AcceptInvitePage.js";
 import { ForgotPasswordPage } from "../features/auth/ForgotPasswordPage.js";
 import { LoginPage } from "../features/auth/LoginPage.js";
@@ -15,15 +12,17 @@ import { TeamPage } from "../features/company/TeamPage.js";
 import { WaitingScreen } from "../features/company/WaitingScreen.js";
 import { QuestionFormPage } from "../features/questions/QuestionFormPage.js";
 import { QuestionsPage } from "../features/questions/QuestionsPage.js";
-import { SharingPage } from "../features/sharing/SharingPage.js";
 import { CandidatePage } from "../features/results/CandidatePage.js";
 import { ReportPage } from "../features/results/ReportPage.js";
 import { ResultsPage } from "../features/results/ResultsPage.js";
 import { ReviewQueuePage } from "../features/results/ReviewQueuePage.js";
+import { SharingPage } from "../features/sharing/SharingPage.js";
 import { TestBuilderPage } from "../features/tests/TestBuilderPage.js";
 import { TestsPage } from "../features/tests/TestsPage.js";
+import { useI18n } from "../i18n/index.js";
+import { authApi } from "../shared/api.js";
+import { matchPath, navigate, useHashRoute } from "../shared/useHashRoute.js";
 
-const PUBLIC_ROUTES = new Set(["/login", "/register", "/forgot", "/reset", "/accept"]);
 /** صفحات المتقدم (US-R1): تعمل بلا جلسة، وبلا قائمة الموظفين ولا شعار «سري» — فالمتقدم ليس من الشركة. */
 const CANDIDATE_PREFIXES = ["/apply/", "/attempt/"];
 const isCandidateRoute = (path: string) => CANDIDATE_PREFIXES.some((prefix) => path.startsWith(prefix));

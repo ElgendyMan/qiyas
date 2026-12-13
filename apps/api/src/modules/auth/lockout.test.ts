@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FAILED_LOGIN_WINDOW_MS, activeFailures, escalationDelaySec, retryAfterSec } from "./lockout.js";
+import { activeFailures, escalationDelaySec, FAILED_LOGIN_WINDOW_MS, retryAfterSec } from "./lockout.js";
 
 describe("التأخير التصاعدي (US-C2)", () => {
   const now = new Date("2026-12-09T10:00:00Z");

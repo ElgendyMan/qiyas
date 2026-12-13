@@ -1,6 +1,7 @@
 /** صفحة الدعوات والروابط (US-C9 وUS-C10): رابط عام بسقف وانتهاء وإيقاف، ودعوات بريدية بلصق أو CSV مع معاينة وقائمة حالاتها. */
-import { useEffect, useState } from "react";
+
 import type { TestDetail } from "@qiyas/contracts";
+import { useEffect, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { testApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";

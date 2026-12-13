@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /** ملف المتقدم (US-C15 وUS-C16): النقل بملاحظة إلزامية عند القبول أو الرفض، ورفع السيرة بفحص النوع والحجم، والمحاولات والسجل الزمني، والحذف للمالك وحده. */
+
+import type { CandidateProfile } from "@qiyas/contracts";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import type { CandidateProfile } from "@qiyas/contracts";
+import { type ApiCall, alerts, buttonNamed, click, mockApi, render, setValue, stubConfirm, submit, tick } from "../../testing/render.js";
 import { CandidatePage } from "./CandidatePage.js";
-import { alerts, buttonNamed, click, mockApi, render, setValue, stubConfirm, submit, tick, type ApiCall } from "../../testing/render.js";
 
 const profile: CandidateProfile = {
   candidate: { id: "c1", name: "سارة محمد", email: "sara@example.com", stage: "tested", created_at: "2026-11-20T09:00:00Z", cv: null },

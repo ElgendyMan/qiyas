@@ -1,8 +1,8 @@
-import type { ChangeEvent } from "react";
 import { QUESTION_SECTIONS, QUESTION_TYPES, SPECIALITIES } from "@qiyas/contracts";
+import type { ChangeEvent } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { Select } from "../../shared/ui/Select.js";
-import { EMPTY_FILTERS, filterValue, type Filters } from "./questions-logic.js";
+import { EMPTY_FILTERS, type Filters, filterValue } from "./questions-logic.js";
 
 interface Props {
   filters: Filters;

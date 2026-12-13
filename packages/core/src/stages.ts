@@ -2,10 +2,10 @@
  * مراحل خط القرار (US-C15): خمس مراحل، والملاحظة إلزامية عند القبول أو الرفض
  * (يفحصها القيد في القاعدة والواجهة معًا)، والنقل إلى المرحلة نفسها ليس نقلًا.
  */
-import { PIPELINE_STAGES, STAGES_REQUIRING_NOTE, type PipelineStage } from "@qiyas/contracts";
+import { PIPELINE_STAGES, type PipelineStage, STAGES_REQUIRING_NOTE } from "@qiyas/contracts";
 
-export { PIPELINE_STAGES, STAGES_REQUIRING_NOTE };
 export type { PipelineStage };
+export { PIPELINE_STAGES, STAGES_REQUIRING_NOTE };
 
 /** هل المرحلة من مراحل خط القرار الخمس؟ */
 export function isPipelineStage(value: unknown): value is PipelineStage {

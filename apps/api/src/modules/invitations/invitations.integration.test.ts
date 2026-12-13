@@ -1,13 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { FastifyInstance } from "fastify";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import type { FieldErrorsDetails, InvitationListResponse, InvitationPreview, SendInvitationsResponse, TestDetail } from "@qiyas/contracts";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../app/createApp.js";
+import { renderEmail } from "../../shared/email-templates.js";
 import { setupCompany, setupPendingCompany, type TestCompany } from "../../testing/company.js";
 import { createTest } from "../../testing/m2.js";
 import { drainMailQueue, expectError, invitationMailTo, mailCount, publishedTest, tokenOfLink } from "../../testing/m3.js";
-import { renderEmail } from "../../shared/email-templates.js";
 import { seedBank } from "../questions/bank-seed.js";
 
 /**
@@ -388,7 +388,7 @@ describe.skipIf(!url)("الدعوات: الدفعة والتكرار والحا�
     const firstPageIds = new Set((await list(listTest.id, "?page_size=2&page=1")).items.map((item) => item.id));
     for (const item of paged.items) expect(firstPageIds.has(item.id)).toBe(false);
 
-    for (const query of ["?page=0", "?page_size=101", "?status=weird", "?q=" + "x".repeat(101), "?page=1.5"]) {
+    for (const query of ["?page=0", "?page_size=101", "?status=weird", `?q=${"x".repeat(101)}`, "?page=1.5"]) {
       expectError(await app.inject({ method: "GET", url: `/api/tests/${listTest.id}/invitations${query}`, headers: headers() }), 400, "VALIDATION");
     }
     // اختبار شركة أخرى غير موجود

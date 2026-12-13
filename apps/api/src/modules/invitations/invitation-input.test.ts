@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import { ERROR_CODES, MAX_INVITATION_BATCH } from "@qiyas/contracts";
+import { describe, expect, it } from "vitest";
 import { collectInvitationEmails, isEmail, normalizeEmail, parseEmailList } from "./invitation-input.js";
 
 /** خطأ مجال: الحالة والكود والتفاصيل — كما يراها العميل. */

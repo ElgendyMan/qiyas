@@ -1,11 +1,12 @@
 /** صفحة التعريف ودخول المتقدم (US-R1 إلى US-R3): التعريف بلغة الدعوة، فالموافقة، فالسؤال التجريبي، فالبدء؛ والرسالة المهذبة للباب المغلق مع استكمال الجاري. */
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { CONSENT_TEXT } from "@qiyas/core/consent";
+
 import type { ApplyIdentity, ApplyIntro } from "@qiyas/contracts";
-import { useI18n, type I18nValue } from "../../i18n/index.js";
+import { CONSENT_TEXT } from "@qiyas/core/consent";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type I18nValue, useI18n } from "../../i18n/index.js";
 import { ApiClientError, candidateApi } from "../../shared/api.js";
-import { bannerFor, errorCode, fieldNotes } from "../../shared/errors.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
+import { bannerFor, errorCode, fieldNotes } from "../../shared/errors.js";
 import { countLabel } from "../../shared/plural.js";
 import { Field } from "../../shared/ui/Field.js";
 import { FieldError } from "../../shared/ui/FieldError.js";

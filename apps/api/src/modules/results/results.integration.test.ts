@@ -1,16 +1,16 @@
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { FastifyInstance } from "fastify";
 import { BANK_QUESTIONS } from "@qiyas/bank";
 import type { ApiErrorBody, CandidateProfile, CandidateReport, ComparisonRow, CvUrlResponse, DeletedResponse, FieldErrorsDetails, PipelineStage, ReviewGradeResponse, ReviewQueueItem, StageChangeResponse } from "@qiyas/contracts";
 import { signFileLink } from "@qiyas/core";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../app/createApp.js";
+import { renderEmail } from "../../shared/email-templates.js";
 import { setupCompany, type TestCompany } from "../../testing/company.js";
 import { createTest, patchTest, publishTest, saveQuestions } from "../../testing/m2.js";
 import { expectError, mailCount } from "../../testing/m3.js";
-import { renderEmail } from "../../shared/email-templates.js";
 import { seedBank } from "../questions/bank-seed.js";
 
 /**

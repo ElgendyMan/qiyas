@@ -1,5 +1,5 @@
-import type { FastifyPluginAsync } from "fastify";
 import type { QuestionListQuery } from "@qiyas/contracts";
+import type { FastifyPluginAsync } from "fastify";
 import { requireActiveCompany, requireRole } from "../../app/plugins/auth.js";
 import { companyQuestionSchema, listQuestionsSchema } from "./question.schemas.js";
 import { createCompanyQuestion, deleteCompanyQuestion, getCompanyQuestion, listQuestions, updateCompanyQuestion } from "./questions.service.js";

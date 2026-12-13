@@ -3,15 +3,16 @@
  * جارية بتحديث دقيقة بدقيقة من وقت الخادم، وجدول مقارنة بالفرز بالنقر والفلترة وتصدير CSV بترميز
  * UTF-8 مع BOM، وكتم إشعارات الاختبار للعضو الحالي.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
 import type { ComparisonRow, PipelineStage, TestDetail } from "@qiyas/contracts";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
-import { applicantApi, resultsApi, testApi } from "../../shared/api.js";
+import { resultsApi, testApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { formatDateTime } from "../../shared/format.js";
-import { navigate } from "../../shared/useHashRoute.js";
 import { Badge } from "../../shared/ui/Badge.js";
-import { clockOf, comparisonCsv, countersOf, filterRows, remainingSeconds, sortRows, type SortDir, type SortKey } from "./results-logic.js";
+import { navigate } from "../../shared/useHashRoute.js";
+import { clockOf, comparisonCsv, countersOf, filterRows, remainingSeconds, type SortDir, type SortKey, sortRows } from "./results-logic.js";
 
 const REFRESH_MS = 30_000;
 const BUTTON = "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";

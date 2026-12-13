@@ -1,11 +1,12 @@
 /** قسم الرابط العام (US-C10): إنشاء بسقف وتاريخ انتهاء إلزامي، عرض الرابط مرة واحدة مع زر نسخ وعداد المتبقي، وإيقاف فوري واستئناف. */
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { MAX_LINK_USES, MIN_LINK_USES, type CreatedLink, type LinkStateName, type LinkSummary } from "@qiyas/contracts";
+
+import { type CreatedLink, type LinkStateName, type LinkSummary, MAX_LINK_USES, MIN_LINK_USES } from "@qiyas/contracts";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { sharingApi } from "../../shared/api.js";
 import { copyText } from "../../shared/clipboard.js";
-import { bannerFor, fieldNotes } from "../../shared/errors.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
+import { bannerFor, fieldNotes } from "../../shared/errors.js";
 import { formatDateTime } from "../../shared/format.js";
 import { countLabel } from "../../shared/plural.js";
 import { Badge } from "../../shared/ui/Badge.js";

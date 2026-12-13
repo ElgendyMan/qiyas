@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /** طابور المراجعة (US-C13): البطاقة بالسؤال والمقال ودرجة السؤال، والتصحيح يرسل الدرجة ويُعلن مبدئيةً أو نهائية. */
-import { describe, expect, it } from "vitest";
+
 import type { ReviewQueueItem } from "@qiyas/contracts";
+import { describe, expect, it } from "vitest";
+import { type ApiCall, alerts, buttonNamed, click, mockApi, render, setValue } from "../../testing/render.js";
 import { ReviewQueuePage } from "./ReviewQueuePage.js";
-import { alerts, buttonNamed, click, mockApi, render, setValue, type ApiCall } from "../../testing/render.js";
 
 const item = (over: Partial<ReviewQueueItem>): ReviewQueueItem => ({
   answer_id: over.answer_id ?? "ans-1",

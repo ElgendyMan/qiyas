@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { snapshotOfShape, testDetail } from "../../testing/fixtures.js";
 import type { BuilderRow, QuestionPick, RulesDraft } from "./builder-logic.js";
 import {
-  LOCKED_RULE_FIELDS,
   addRows,
   defaultRules,
+  LOCKED_RULE_FIELDS,
   moveRow,
   parsePoints,
   refsOf,
@@ -17,7 +18,6 @@ import {
   rulesSig,
   totalPoints,
 } from "./builder-logic.js";
-import { snapshotOfShape, testDetail } from "../../testing/fixtures.js";
 
 const fields = (issues: { field: string }[]) => issues.map((issue) => issue.field);
 const snapshot = snapshotOfShape();

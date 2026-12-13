@@ -1,4 +1,4 @@
-import { ERROR_STATUS, errorBody, type ApiErrorBody, type ErrorCode } from "@qiyas/contracts";
+import { type ApiErrorBody, ERROR_STATUS, type ErrorCode, errorBody } from "@qiyas/contracts";
 
 /** خطأ مجال: يحمل الكود الموحد وحالته، ويصل إلى معالج الأخطاء فيرسم الصيغة نفسها. */
 export class DomainError extends Error {

@@ -1,0 +1,91 @@
+# (المرحلة 5-أ) compose إنتاج مستقل — لا قيمة افتراضية معروفة لأي سر،
+# ولا منافذ للقاعدة أو الـAPI: الشفرة العلوية الوحيدة nginx (80). البوابة
+# الداخلية عبر شبكة compose فقط. انسخ infra/deploy/.env.example إلى .env واملأه.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: qiyas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD مطلوب — لا قيمة افتراضية}
+      POSTGRES_DB: qiyas
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qiyas -d qiyas"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgres://qiyas:${POSTGRES_PASSWORD}@db:5432/qiyas
+      PORT: "8080"
+      EMAIL_PROVIDER: smtp
+      STORAGE_DIR: /app/storage
+      WEB_BASE_URL: ${WEB_BASE_URL:?WEB_BASE_URL مطلوب}
+      TRUST_PROXY: uniquelocal
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET مطلوب}
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST مطلوب}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-true}
+      SMTP_USER: ${SMTP_USER:?SMTP_USER مطلوب}
+      SMTP_PASS: ${SMTP_PASS:?SMTP_PASS مطلوب}
+      SMTP_FROM: ${SMTP_FROM:?SMTP_FROM مطلوب}
+      SMTP_EHLO_NAME: ${SMTP_EHLO_NAME:-}
+    command: sh -c "pnpm migrate up && pnpm seed:bank && pnpm --filter @qiyas/api start"
+    volumes:
+      - storage:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgres://qiyas:${POSTGRES_PASSWORD}@db:5432/qiyas
+      WORKER_INTERVAL_MS: "5000"
+      EMAIL_PROVIDER: smtp
+      EMAIL_OUTBOX_DIR: /app/outbox
+      WEB_BASE_URL: ${WEB_BASE_URL:?WEB_BASE_URL مطلوب}
+      TRUST_PROXY: uniquelocal
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET مطلوب}
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST مطلوب}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-true}
+      SMTP_USER: ${SMTP_USER:?SMTP_USER مطلوب}
+      SMTP_PASS: ${SMTP_PASS:?SMTP_PASS مطلوب}
+      SMTP_FROM: ${SMTP_FROM:?SMTP_FROM مطلوب}
+      SMTP_EHLO_NAME: ${SMTP_EHLO_NAME:-}
+    command: pnpm --filter @qiyas/api start:worker
+    volumes:
+      - outbox:/app/outbox
+      - storage:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    image: nginx:alpine
+    volumes:
+      - ../apps/web/dist:/usr/share/nginx/html:ro
+      - ./web.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  storage:
+  outbox:

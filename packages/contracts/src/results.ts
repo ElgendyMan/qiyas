@@ -3,8 +3,9 @@
  * وطابور المراجعة المقالية ومراحل القرار وملف المتقدم وسيرته الذاتية.
  * آخر محاولة مكتملة هي المعتمدة في المقارنة (القاعدة 2)، ودرجة المقالي مبدئية حتى اكتمال تصحيحه (القاعدة 6).
  */
-import type { QuestionType } from "./questions.js";
+
 import type { AttemptStatusName } from "./attempt.js";
+import type { QuestionType } from "./questions.js";
 
 /** مراحل خط القرار (US-C15)؛ «اختبر» تُنقل يدويًا، ورسوب الاختبار حالة تُعرض ولا تنقل مرحلةً. */
 export const PIPELINE_STAGES = ["new", "tested", "interview", "accepted", "rejected"] as const;

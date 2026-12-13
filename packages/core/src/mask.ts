@@ -4,8 +4,8 @@
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/g;
 
 function maskLocal(local: string): string {
-  if (local.length <= 2) return local[0] + "*";
-  return local[0] + "*".repeat(Math.min(local.length - 2, 6)) + local[local.length - 1];
+  if (local.length <= 2) return `${local[0]}*`;
+  return `${local[0]}${"*".repeat(Math.min(local.length - 2, 6))}${local[local.length - 1]}`;
 }
 
 function maskDomain(domain: string): string {
@@ -38,5 +38,5 @@ export function maskText(text: string): string {
 export function maskName(name: string): string {
   const trimmed = name.trim();
   if (trimmed.length <= 1) return "*";
-  return trimmed[0] + "." + "*".repeat(Math.min(trimmed.length - 1, 8));
+  return `${trimmed[0]}.${"*".repeat(Math.min(trimmed.length - 1, 8))}`;
 }

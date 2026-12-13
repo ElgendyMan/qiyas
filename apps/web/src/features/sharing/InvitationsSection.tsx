@@ -1,20 +1,20 @@
 /** قسم الدعوات البريدية (US-C9): دفعة بلصق أو ملف CSV مع معاينة الرسالة ولغتها، ونتيجة الإرسال، وقائمة الحالات الخمس وإعادة الإرسال الفردي. */
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+
 import {
   INVITATION_STATUSES,
-  RESENDABLE_STATUSES,
   type InvitationListQuery,
   type InvitationListResponse,
   type InvitationPreview,
   type InvitationStatusName,
   type InvitationSummary,
+  RESENDABLE_STATUSES,
 } from "@qiyas/contracts";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { sharingApi } from "../../shared/api.js";
-import { bannerFor, fieldNotes } from "../../shared/errors.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
+import { bannerFor, fieldNotes } from "../../shared/errors.js";
 import { formatDateTime } from "../../shared/format.js";
-import { countLabel } from "../../shared/plural.js";
 import { Badge } from "../../shared/ui/Badge.js";
 import { Field } from "../../shared/ui/Field.js";
 import { FieldError } from "../../shared/ui/FieldError.js";

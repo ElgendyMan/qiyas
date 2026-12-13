@@ -1,7 +1,7 @@
+import { createPool } from "@qiyas/db";
 import type { FastifyInstance, FastifyPluginAsync } from "fastify";
 import fp from "fastify-plugin";
 import type { Pool } from "pg";
-import { createPool } from "@qiyas/db";
 
 export interface DbPluginOptions {
   /** إن غاب الرابط لا يُنشأ تجمع، وتظل نقطتا الصحة تعملان (الجاهزية تعيد 503). */

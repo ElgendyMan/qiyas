@@ -1,6 +1,7 @@
 /** منطق نموذج السؤال الخاص (US-C4): من حالة النموذج إلى الشكل المُرسل، وتحقق قبل الحفظ بالدالة المشتركة نفسها التي يستخدمها الخادم. */
-import { CHOICE_TYPES, MAX_OPTIONS, MAX_DIFFICULTY, MIN_OPTIONS, missingField, normalizeQuestion, snapshotOf, validateQuestionShape } from "@qiyas/core/questions";
+
 import type { FieldIssue, QuestionOption, QuestionSectionName, QuestionShape, QuestionSnapshot, QuestionType, QuestionView, SpecialityName } from "@qiyas/contracts";
+import { CHOICE_TYPES, MAX_DIFFICULTY, MAX_OPTIONS, MIN_OPTIONS, missingField, normalizeQuestion, snapshotOf, validateQuestionShape } from "@qiyas/core/questions";
 
 export interface OptionDraft {
   id: string;

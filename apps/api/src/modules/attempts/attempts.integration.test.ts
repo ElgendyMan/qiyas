@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { FastifyInstance } from "fastify";
 import { tmpdir } from "node:os";
 import type { ApplyIdentity, ApplyIntro, AttemptEventResponse, AttemptState, CreatedLink, FieldErrorsDetails, StartAttemptResponse } from "@qiyas/contracts";
 import { CONSENT_TEXT, hashToken } from "@qiyas/core";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../app/createApp.js";
 import { setupCompany, type TestCompany } from "../../testing/company.js";
 import { patchTest } from "../../testing/m2.js";

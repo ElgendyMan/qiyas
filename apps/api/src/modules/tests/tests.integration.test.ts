@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { FastifyInstance } from "fastify";
 import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
-import type { FieldErrorsDetails, JobTemplateSummary, QuestionSnapshot, QuestionView, TestDetail, TestListResponse, TestQuestionRef } from "@qiyas/contracts";
 import { BANK_BY_KEY, BANK_QUESTIONS, JOB_TEMPLATES, jobTemplateSummaries } from "@qiyas/bank";
+import type { FieldErrorsDetails, JobTemplateSummary, QuestionSnapshot, QuestionView, TestDetail, TestListResponse, TestQuestionRef } from "@qiyas/contracts";
 import { sectionCounts, snapshotOf } from "@qiyas/core";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../app/createApp.js";
 import { setupCompany, setupPendingCompany, type TestCompany } from "../../testing/company.js";
 import { createTest, getJson, newCompanyQuestion, patchTest, publishTest, saveQuestions } from "../../testing/m2.js";

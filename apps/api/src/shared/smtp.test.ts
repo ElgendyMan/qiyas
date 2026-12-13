@@ -72,7 +72,7 @@ class FakeSmtp {
         });
       });
       this.server.listen(0, "127.0.0.1", () => {
-        this.port = (this.server?.address() as { port: number }).port;
+        this.port = ((this.server?.address?.() ?? { port: 0 }) as { port: number }).port;
         resolve();
       });
     });

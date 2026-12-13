@@ -1,9 +1,9 @@
-import type { FastifyPluginAsync } from "fastify";
 import { ERROR_CODES } from "@qiyas/contracts";
+import type { FastifyPluginAsync } from "fastify";
 import { SESSION_COOKIE, SESSION_IDLE_SEC } from "../../app/plugins/auth.js";
 import { DomainError } from "../../shared/domain-error.js";
-import { acceptInvite, forgotPassword, login, me, register, resetPassword } from "./auth.service.js";
 import { acceptInviteSchema, forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from "./auth.schemas.js";
+import { acceptInvite, forgotPassword, login, me, register, resetPassword } from "./auth.service.js";
 
 export interface AuthRoutesOptions {
   webBaseUrl: string;

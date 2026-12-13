@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm check:i18n
       - run: pnpm migrate up
@@ -42,9 +42,33 @@ jobs:
       - run: pnpm check:schema
       - run: pnpm test
       - run: pnpm --filter @qiyas/web build
+      - run: pnpm audit --prod
+      - run: pnpm exec biome check apps packages
+      - name: "بناء صورة الإنتاج (بناء القفل ثم تبعيات إنتاج ومستخدم غير جذري)"
+        run: docker build -f infra/Dockerfile -t qiyas-api:ci-head .
 
   e2e:
+    # (المرحلة 5-ج) e2e حقيقي: قاعدة + هجرات + بذر + خدمة فعلية ثم Playwright ضدها
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: qiyas
+          POSTGRES_PASSWORD: qiyas
+          POSTGRES_DB: qiyas
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qiyas"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://qiyas:qiyas@localhost:5432/qiyas
+      JWT_SECRET: ci-e2e-secret
+      STORAGE_DIR: /tmp/qiyas-e2e-storage
+      PORT: "8080"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -54,6 +78,13 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm migrate up
+      - run: pnpm seed:bank
       - run: pnpm --filter @qiyas/e2e exec playwright install --with-deps chromium
+      - name: إقلاع الـAPI في الخلفية حتى readyz
+        run: |
+          pnpm --filter @qiyas/api start &
+          for i in $(seq 1 60); do curl -sf http://localhost:8080/readyz && break; sleep 1; done
+          curl -sf http://localhost:8080/readyz
       - run: pnpm --filter @qiyas/e2e test

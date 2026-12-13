@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /** صفحة النتائج (US-C11 وUS-C14): العدادات والفرز بالنقر والفلترة وتصدير CSV والكتم والتحديث كل 30 ثانية والوقت المتبقي. */
+
+import type { ComparisonRow } from "@qiyas/contracts";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { ComparisonRow } from "@qiyas/contracts";
+import { type ApiCall, alerts, buttonNamed, buttonsNamed, click, mockApi, render, setValue } from "../../testing/render.js";
 import { ResultsPage } from "./ResultsPage.js";
-import { alerts, buttonNamed, buttonsNamed, click, mockApi, render, setValue, type ApiCall } from "../../testing/render.js";
 
 const TEST_ID = "11111111-1111-4111-8111-111111111111";
 

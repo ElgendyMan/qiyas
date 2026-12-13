@@ -1,6 +1,6 @@
 /** حارس العزل: كل مسار يمر بفحص عضوية الشركة قبل أي وصول للبيانات (المواصفات 6.1).
  * الطبقة تُركَّب في خطاف Fastify في المعلم الأول مع المصادقة؛ المنطق نفسه هنا ليُختبر بمعزل عن الويب. */
-import { ERROR_CODES, type ApiErrorBody, errorBody } from "@qiyas/contracts";
+import { type ApiErrorBody, ERROR_CODES, errorBody } from "@qiyas/contracts";
 
 export class TenantGuardError extends Error {
   readonly body: ApiErrorBody;

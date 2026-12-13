@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /** اختبارات باني الاختبار (US-C6 إلى US-C8): رفض القيمة عند الحقل، تحذير الوتيرة، الدرجات والمجموع الحي، الترتيب، الملتقط، النشر، القفل، الأرشفة. */
-import { act } from "react";
+
 import type { QuestionShape, QuestionView, TestDetail } from "@qiyas/contracts";
+import { act } from "react";
 import { describe, expect, it } from "vitest";
+import { listPage, questionView, type Row, snapshotOfShape, testDetail } from "../../testing/fixtures.js";
+import { type ApiCall, type ApiReply, alerts, buttonNamed, buttonsNamed, click, errorReply, fieldLabeled, labelled, leave, mockApi, render, setValue, stubConfirm, tick } from "../../testing/render.js";
 import { TestBuilderPage } from "./TestBuilderPage.js";
-import { alerts, buttonNamed, buttonsNamed, click, errorReply, fieldLabeled, labelled, leave, mockApi, render, setValue, stubConfirm, tick, type ApiCall, type ApiReply } from "../../testing/render.js";
-import { listPage, questionView, snapshotOfShape, testDetail, type Row } from "../../testing/fixtures.js";
 
 const ID = "77777777-7777-4777-8777-777777777777";
 const PATH = `/tests/${ID}`;

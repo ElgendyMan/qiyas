@@ -1,7 +1,8 @@
 /** قراءة مشتركة بين الدعوات والروابط ودخول المتقدم (المعلم الثالث): قفل اختبار الشركة، وشرط النشر، واسم الوظيفة. */
-import type { Pool, PoolClient, QueryResultRow } from "pg";
+
 import { ERROR_CODES } from "@qiyas/contracts";
 import { isUuid } from "@qiyas/core";
+import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { DomainError } from "../../shared/domain-error.js";
 
 const TEST_COLUMNS = "id, title_ar, title_en, job_role, job_role_en, duration_min, attempts_allowed, shuffle, status";

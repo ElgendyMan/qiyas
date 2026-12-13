@@ -3,9 +3,9 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createdLink, invitationList, invitationSummary, linkSummary, testDetail } from "../../testing/fixtures.js";
-import { alerts, buttonNamed, buttonsNamed, click, errorReply, fieldLabeled, mockApi, render, setValue, submit, tick, type ApiCall } from "../../testing/render.js";
-import { localInputOf } from "./sharing-logic.js";
+import { type ApiCall, alerts, buttonNamed, buttonsNamed, click, errorReply, fieldLabeled, mockApi, render, setValue, submit, tick } from "../../testing/render.js";
 import { SharingPage } from "./SharingPage.js";
+import { localInputOf } from "./sharing-logic.js";
 
 const TEST_ID = "t-1111-4111-8111-111111111111";
 const SENT = { created: 2, resent: 0, skipped: 0, sent: 2, expires_at: "2026-12-25T10:00:00.000Z" };

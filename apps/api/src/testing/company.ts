@@ -1,5 +1,5 @@
-import { expect } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { expect } from "vitest";
 import { activateCompany } from "../modules/companies/company.service.js";
 import { jar } from "./jar.js";
 import { hashParam } from "./links.js";

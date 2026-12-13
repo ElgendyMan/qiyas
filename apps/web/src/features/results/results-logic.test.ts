@@ -1,7 +1,8 @@
 /** منطق صفحة النتائج (US-C11 وUS-C14): العدادات والفرز والفلترة والوقت المتبقي وتصدير CSV بالـBOM. */
-import { describe, expect, it } from "vitest";
+
 import type { ComparisonRow } from "@qiyas/contracts";
 import { CSV_BOM } from "@qiyas/core/csv";
+import { describe, expect, it } from "vitest";
 import { clockOf, comparisonCsv, countersOf, filterRows, remainingSeconds, sortRows } from "./results-logic.js";
 
 const row = (over: Partial<ComparisonRow> & { email: string }): ComparisonRow => ({

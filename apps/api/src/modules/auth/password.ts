@@ -3,9 +3,10 @@
  * (المرحلة 3-ب) التجزئة في خيط worker: النسخة المتزامنة (~600ms) تحجب حلقة الأحداث
  * أثناء كل تسجيل/دخول/استعادة فتجري خارج الخادم — الواجهة صارت async، والصيغة المخزنة نفسها
  * فكلمات المرور القديمة تظل صالحة بلا هجرة. */
+
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Worker } from "node:worker_threads";
 import { argon2id } from "@noble/hashes/argon2";
-import { randomBytes, timingSafeEqual } from "node:crypto";
 
 const PARAMS = { t: 2, m: 19_456, p: 1 };
 
