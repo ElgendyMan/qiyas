@@ -48,9 +48,27 @@ describe.skipIf(!url)("دخول المتقدم: التعريف والموافق�
   const start = (body: Loose) => app.inject({ method: "POST", url: "/api/attempts/start", payload: body });
   const state = (token: string) => app.inject({ method: "GET", url: `/api/attempts/${token}` });
   const event = (token: string, type: string) => app.inject({ method: "POST", url: `/api/attempts/${token}/events`, payload: { type } });
-  /** بدء من رابط عام بمتقدم (الاسم اسم البريد إلا إذا أُرسل غيره). */
-  const viaLink = (linkToken: string, email: string, extra: Loose = {}) =>
-    start({ public_link_token: linkToken, candidate_email: email, consent: true, locale: "ar", ...extra });
+  /** (المرحلة 2) تأكيد بريد رابط عام: طلب الكود ثم قراءته من طابور البريد ثم التحقق — يعيد التذكرة. */
+  const confirm = async (linkToken: string, email: string): Promise<string> => {
+    const req = await app.inject({ method: "POST", url: `/api/apply/${linkToken}/confirm-code`, payload: { candidate_email: email } });
+    expect(req.statusCode, req.body).toBe(200);
+    const row = (await pool().query(
+      "SELECT payload->>'code' AS code FROM email_log WHERE to_email = $1 AND template = 'confirm-code' ORDER BY created_at DESC LIMIT 1",
+      [email],
+    )).rows[0];
+    expect(row, "الكود في طابور البريد").toBeTruthy();
+    const ver = await app.inject({ method: "POST", url: `/api/apply/${linkToken}/verify-code`, payload: { candidate_email: email, code: row.code } });
+    expect(ver.statusCode, ver.body).toBe(200);
+    return (ver.json() as { ticket: string }).ticket;
+  };
+  /** بدء من رابط عام بمتقدم — يطلب التأكيد فقط حين الباب مفتوح (رابط مغلق يبدأ الرفض من البداية بلا كود). */
+  const viaLink = async (linkToken: string, email: string, extra: Loose = {}) => {
+    const bare = await start({ public_link_token: linkToken, candidate_email: email, consent: true, locale: "ar", ...extra });
+    const needsCode = bare.statusCode === 400 && (bare.json() as { error?: { code?: string } }).error?.code === "VALIDATION";
+    if (!needsCode) return bare;
+    const ticket = await confirm(linkToken, email);
+    return start({ public_link_token: linkToken, candidate_email: email, consent: true, locale: "ar", confirm_ticket: ticket, ...extra });
+  };
   /** بدء من دعوة: هويته منها، والموافقة بلسان طلب عربي. */
   const viaInvitation = (token: string, extra: Loose = {}) => start({ invitation_token: token, consent: true, locale: "ar", ...extra });
 
@@ -319,29 +337,25 @@ describe.skipIf(!url)("دخول المتقدم: التعريف والموافق�
     expect(body.job_title).toBe("مهندس واجهات");
     expect(body.attempts).toEqual({ used: 0, allowed: first.attempts_allowed, remaining: first.attempts_allowed });
 
-    // خطوة التعرف: الاسم والبريد، بلا تسجيل، ولا يُحفظ منها شيء قبل الموافقة والبدء
+    // (المرحلة 2) خطوة التعرف قبل التأكيد: كشف صفري — لا اسم ولا عدادات ولا وجود محاولة
     const known = await identity(link.token, { candidate_name: "سارة العلي", candidate_email: "  Link-Dedupe@Example.COM " });
     expect(known.statusCode, known.body).toBe(200);
-    expect(known.json()).toEqual({
-      candidate: { name: "سارة العلي", email: "link-dedupe@example.com" },
-      attempts: { used: 0, allowed: first.attempts_allowed, remaining: first.attempts_allowed },
-      in_progress: false,
-      trial_needed: true,
-    });
-    expect(await candidateCount(email, company.companyId)).toBe(0);
+    expect(known.json()).toEqual({ confirmation_required: true });
+    expect(await candidateCount("link-dedupe@example.com", company.companyId)).toBe(1);
     // تعرف ببريد غير صالح أو اسم طويل: خطأ عند الحقل
     expect(fieldsOf(expectError(await identity(link.token, { candidate_email: "not-an-email" }), 400, "VALIDATION"))).toEqual(["candidate_email"]);
     expect(fieldsOf(expectError(await identity(link.token, { candidate_name: "ن".repeat(121), candidate_email: email }), 400, "VALIDATION"))).toEqual(["candidate_name"]);
     expectError(await identity(link.token, { candidate_name: "بلا بريد" }), 400, "VALIDATION");
     expectError(await start({ public_link_token: link.token, consent: true, locale: "ar", candidate_email: "not-an-email" }), 400, "VALIDATION");
-    expect(await candidateCount(email, company.companyId)).toBe(0);
+    // (المرحلة 2) خطوة التعرف تنشئ صفًا موضعيًا للبريد (ليتسلم كود التأكيد) — بلا هوية مكشوفة قبله
+    expect(await candidateCount(email, company.companyId)).toBe(1);
 
     // البدء هو ما يحفظ المتقدم
     const started = expectStart(await viaLink(link.token, email, { candidate_name: "سارة العلي" }), 201);
     expect(await candidateCount(email, company.companyId)).toBe(1);
     const during = (await identity(link.token, { candidate_email: email })).json() as ApplyIdentity;
     expect(during).toMatchObject({ in_progress: true, attempts: { used: 1 } });
-    expect(during.candidate.name).toBe("سارة العلي");
+    expect(during.candidate?.name).toBe("سارة العلي");
 
     // اختبار آخر برابط آخر للبريد نفسه: المتقدم نفسه لا مكرر له، واسمه الحقيقي يبقى
     await closeRunning(first.id, email);

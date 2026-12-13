@@ -44,8 +44,13 @@ describe.skipIf(!url)("النتائج وخط القرار: المقارنة وا
   const hr = () => company.hrJar.header();
   const otherHeaders = () => other.ownerJar.header();
 
-  const start = (email: string, name = "", token = linkToken) =>
-    app.inject({ method: "POST", url: "/api/attempts/start", payload: { public_link_token: token, candidate_email: email, candidate_name: name || null, consent: true, locale: "ar" } });
+  const start = async (email: string, name = "", token = linkToken) => {
+    const req = await app.inject({ method: "POST", url: `/api/apply/${token}/confirm-code`, payload: { candidate_email: email } });
+    const row = (await app.pgPool!.query("SELECT payload->>'code' AS code FROM email_log WHERE to_email = $1 AND template = 'confirm-code' ORDER BY created_at DESC LIMIT 1", [email])).rows[0];
+    const ver = await app.inject({ method: "POST", url: `/api/apply/${token}/verify-code`, payload: { candidate_email: email, code: row?.code } });
+    const ticket = (ver.json() as { ticket: string }).ticket;
+    return app.inject({ method: "POST", url: "/api/attempts/start", payload: { public_link_token: token, candidate_email: email, candidate_name: name || null, consent: true, locale: "ar", confirm_ticket: ticket } });
+  };
   const stateOf = async (token: string) => (await app.inject({ method: "GET", url: `/api/attempts/${token}` })).json();
   const save = (token: string, questionId: string, body: Record<string, unknown>) =>
     app.inject({ method: "PUT", url: `/api/attempts/${token}/answers/${questionId}`, payload: body });

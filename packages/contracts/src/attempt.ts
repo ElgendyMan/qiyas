@@ -72,18 +72,46 @@ export interface EntryClosedDetails {
   logo_url: string | null;
 }
 
-/** خطوة التعرف لمن دخل من رابط عام (لا تسجيل ولا كلمة مرور): الاسم والبريد فقط، ولا يُحفظ شيء قبل البدء. */
+/** خطوة التعرف لمن دخل من رابط عام (لا تسجيل ولا كلمة مرور): الاسم والبريد فقط، ولا يُحفظ شيء قبل البدء.
+ * (المرحلة 2) قبل تأكيد البريد لا يُعاد اسم ولا عدادات ولا وجود محاولة: كائن بلا هذه الحقول. */
 export interface ApplyIdentityRequest {
   candidate_name: string | null;
   candidate_email: string;
 }
 
-/** ما يعرفه المتقدم قبل الموافقة: عدادات محاولاته ومحاولة جارة والسؤال التجريبي. */
+/** ما يعرفه المتقدم قبل الموافقة: عدادات محاولاته ومحاولة جارة والسؤال التجريبي.
+ * (المرحلة 2) هذه التفاصيل لا تُعاد إلا بعد تأكيد بريد الرابط العام؛ وقبله تُعاد الحقول باطلة أو غائبة. */
 export interface ApplyIdentity {
-  candidate: { name: string; email: string };
-  attempts: { used: number; allowed: number; remaining: number };
-  in_progress: boolean;
-  trial_needed: boolean;
+  candidate?: { name?: string | null; email?: string | null };
+  attempts?: { used: number; allowed: number; remaining: number };
+  in_progress?: boolean;
+  trial_needed?: boolean;
+  /** (المرحلة 2) الرابط العام: يلزم تأكيد البريد بكود قبل البدء — الدعوة الشخصية لا تحتاجه. */
+  confirmation_required?: boolean;
+}
+
+/** (المرحلة 2) طلب كود التأكيد و التحقق منه — للرابط العام فقط. */
+export interface RequestConfirmCodeRequest {
+  public_link_token: string;
+  candidate_email: string;
+}
+
+export interface VerifyConfirmCodeRequest {
+  public_link_token: string;
+  candidate_email: string;
+  code: string;
+}
+
+export interface ConfirmCodeResponse {
+  status: "ok";
+  /** ضمن مهلة إعادة الإرسال: بلا كود جديد. */
+  resent_after_sec?: number;
+}
+
+export interface VerifyConfirmCodeResponse {
+  status: "ok";
+  /** تذكرة قصيرة العمر يشترطها startAttempt للرابط العام (البداية والاستكمال). */
+  ticket: string;
 }
 
 export interface StartAttemptRequest {
@@ -96,6 +124,8 @@ export interface StartAttemptRequest {
   consent: boolean;
   /** لغة المحاولة تثبت عند البدء ولا تتغير بعدها (القاعدة 9). */
   locale: "ar" | "en";
+  /** (المرحلة 2) تذكرة تأكيد البريد من الرابط العام — إلزامية معه، والدعوة لا تحتاجها. */
+  confirm_ticket?: string | null;
 }
 
 export interface AttemptTestInfo {
@@ -182,6 +212,9 @@ export interface SaveAnswerResponse {
 }
 
 /** نتيجة التسليم (US-R8 والقاعدة 6): مصححة نهائيًا لاختبار موضوعي، أو مبدئية بانتظار مراجعة المقالات. */
+/** (المرحلة 2) الدرجة لا تُعاد للمتقدم إلا بإعداد الشركة «إظهار الدرجة»:
+ * graded بلا score_pct/passed عند الإخفاء، وpending_review بلا auto_score_pct كذلك. */
 export type SubmitAttemptResponse =
   | { submitted_at: string; status: "graded"; score_pct: number; passed: boolean; reply_promise_days: number }
-  | { submitted_at: string; status: "pending_review"; auto_score_pct: number; note_ar: string; note_en: string; reply_promise_days: number };
+  | { submitted_at: string; status: "graded"; reply_promise_days: number }
+  | { submitted_at: string; status: "pending_review"; auto_score_pct?: number; note_ar: string; note_en: string; reply_promise_days: number };

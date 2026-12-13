@@ -29,6 +29,8 @@ export const startAttemptSchema = {
       candidate_email: nullableText(320),
       consent: { type: "boolean" },
       locale: { type: "string", enum: ["ar", "en"] },
+      // (المرحلة 2) تذكرة تأكيد بريد الرابط العام — إلزامية معه
+      confirm_ticket: nullableText(200),
     },
   },
 };

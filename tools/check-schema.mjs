@@ -53,7 +53,7 @@ for (const table of APP_TABLES) {
 }
 
 const idx = await one("SELECT count(*)::text AS v FROM pg_indexes WHERE schemaname='public' AND tablename <> 'pgmigrations'");
-await check("عدد الفهارس 57", idx === "57", `وجد ${idx}`);
+await check("عدد الفهارس 58", idx === "58", `وجد ${idx}`); // +1 فهرس تذكرة التأكيد (هجرة المرحلة 2)
 
 const trg = await one("SELECT count(*)::text AS v FROM information_schema.triggers WHERE trigger_schema='public'");
 await check("عدد المحفزات 9", trg === "9", `وجد ${trg}`);

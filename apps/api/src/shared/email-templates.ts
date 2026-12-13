@@ -147,7 +147,26 @@ const TEMPLATES: Record<string, (payload: Payload) => RenderedEmail> = {
   "staff-invite": (payload) => staffMail(payload, "staff-invite"),
   invitation,
   "attempt-submitted": attemptSubmitted,
+  "confirm-code": confirmCodeMail,
 };
+
+/** (المرحلة 2) بريد كود تأكيد الرابط العام: الرمز في الحمولة حتى يجده فحص التسليم؛ يُمسح بعد الإرسال (sweepers). */
+export function confirmCodeMail(payload: Payload): RenderedEmail {
+  const data = payload as { code?: string; company_name?: string };
+  const code = String(data.code ?? "……");
+  const company = String(data.company_name ?? "قياس");
+  return {
+    subject: `كود تأكيد بريدك في قياس: ${code}`,
+    body: `السلام عليك،
+
+كود تأكيد بريدك لدخول الاختبار على قياس (صالح 10 دقائق):
+
+    ${code}
+
+إن لم تطلب الكود فتجاهل هذه الرسالة.
+فريق ${company}`,
+  };
+}
 
 /** بيانات بريد الدعوة كما تُخزَّن في حمولة الطابور وتُمرَّر للمعاينة. */
 export interface InvitationEmailPayload {

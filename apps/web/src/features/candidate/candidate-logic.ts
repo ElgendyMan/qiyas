@@ -11,7 +11,9 @@ export interface CandidateStep {
 
 /** ما يعرفه الباب عن الداخل: من خطوة التعرف (الرابط العام)، أو من الدعوة نفسها؛ وإلا فلا شيء بعد. */
 export function stepOf(intro: ApplyIntro | null, identity: ApplyIdentity | null): CandidateStep | null {
-  if (identity) return { candidate: identity.candidate, attempts: identity.attempts, inProgress: identity.in_progress, trialNeeded: identity.trial_needed };
+  // (المرحلة 2) قبل تأكيد الرابط العام تغيب هذه الحقول (كشف صفري) — تُعرض بعد التأكيد فقط
+  if (identity?.candidate?.email != null || identity?.candidate?.name != null) return { candidate: { name: identity.candidate?.name ?? "", email: identity.candidate?.email ?? "" }, attempts: identity.attempts ?? { used: 0, allowed: 0, remaining: 0 }, inProgress: identity.in_progress ?? false, trialNeeded: identity.trial_needed ?? true }; // candidate قد يحمل قيمًا null عند الكشف الجزئي — يقبلها النوع الاصطلاحي
+  if (identity?.confirmation_required) return null;
   if (intro?.candidate) return { candidate: intro.candidate, attempts: intro.attempts, inProgress: intro.in_progress, trialNeeded: intro.trial_needed };
   return null;
 }

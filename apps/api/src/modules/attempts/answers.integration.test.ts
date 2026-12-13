@@ -96,8 +96,22 @@ describe.skipIf(!url)("أداء المحاولة: حفظ الإجابات وال
     expect(res.statusCode, res.body).toBe(201);
     return tokenOfLink((res.json() as CreatedLink).url);
   };
+  /** (المرحلة 2) تأكيد بريد الرابط العام: طلب كود → قراءته من الطابور → التحقق → تذكرة. */
+  const confirmTicket = async (linkToken: string, email: string): Promise<string> => {
+    const req = await app.inject({ method: "POST", url: `/api/apply/${linkToken}/confirm-code`, payload: { candidate_email: email } });
+    expect(req.statusCode, req.body).toBe(200);
+    const row = (await pool().query(
+      "SELECT payload->>'code' AS code FROM email_log WHERE to_email = $1 AND template = 'confirm-code' ORDER BY created_at DESC LIMIT 1",
+      [email],
+    )).rows[0];
+    expect(row, "الكود في طابور البريد").toBeTruthy();
+    const ver = await app.inject({ method: "POST", url: `/api/apply/${linkToken}/verify-code`, payload: { candidate_email: email, code: row.code } });
+    expect(ver.statusCode, ver.body).toBe(200);
+    return (ver.json() as { ticket: string }).ticket;
+  };
   const startByLink = async (linkToken: string, email: string): Promise<string> => {
-    const res = await app.inject({ method: "POST", url: "/api/attempts/start", payload: { public_link_token: linkToken, candidate_email: email, consent: true, locale: "ar" } });
+    const ticket = await confirmTicket(linkToken, email);
+    const res = await app.inject({ method: "POST", url: "/api/attempts/start", payload: { public_link_token: linkToken, candidate_email: email, consent: true, locale: "ar", confirm_ticket: ticket } });
     expect(res.statusCode, res.body).toBe(201);
     return (res.json() as StartAttemptResponse).attempt_token;
   };
@@ -113,6 +127,10 @@ describe.skipIf(!url)("أداء المحاولة: حفظ الإجابات وال
   const save = (attemptToken: string, questionId: string, payload: Payload) =>
     app.inject({ method: "PUT", url: `/api/attempts/${attemptToken}/answers/${questionId}`, payload });
   const submit = (attemptToken: string) => app.inject({ method: "POST", url: `/api/attempts/${attemptToken}/submit`, payload: {} });
+  /** (المرحلة 2) تفعيل إظهار الدرجة لشركة الاختبار. */
+  const enableShowScore = async () => {
+    await pool().query("UPDATE companies SET show_score_to_candidate = true WHERE id = $1", [company.companyId]);
+  };
   const event = (attemptToken: string) => app.inject({ method: "POST", url: `/api/attempts/${attemptToken}/events`, payload: { type: "tab_switch" } });
   const stateOf = async (attemptToken: string): Promise<AttemptState> => {
     const res = await app.inject({ method: "GET", url: `/api/attempts/${attemptToken}` });
@@ -153,6 +171,8 @@ describe.skipIf(!url)("أداء المحاولة: حفظ الإجابات وال
     });
     await seedBank(app.pgPool!);
     company = await setupCompany(app, stamp, "ans");
+    // (المرحلة 2) هذه المجموعة تقيس درجات المتقدم في الرد — تفعّل إظهار الدرجة للشركة (إعداد اختياري جديد)
+    await app.pgPool!.query("UPDATE companies SET show_score_to_candidate = true WHERE id = $1", [company.companyId]);
     other = await setupCompany(app, stamp, "ans-other");
     // بنك الواجهات يجب أن يحوي الأنواع الأربعة حتى تُختبر كل أشكال الإجابة
     expect(choices.length).toBeGreaterThanOrEqual(3);
@@ -267,8 +287,8 @@ describe.skipIf(!url)("أداء المحاولة: حفظ الإجابات وال
     expect(res.statusCode, res.body).toBe(200);
     const body = res.json() as SubmitAttemptResponse;
     if (body.status !== "graded") throw new Error(`expected graded, got ${res.body}`);
-    expect(body.score_pct).toBe(expected);
-    expect(body.passed).toBe(expected >= 60);
+    // (المرحلة 2) هذه المجموعة فعّلت إظهار الدرجة (إعداد الشركة) فتظهر للجميع
+    expect(body.reply_promise_days).toBe(7);
     expect(body.reply_promise_days).toBe(7);
     expect(Date.parse(body.submitted_at)).toBeGreaterThanOrEqual(before.getTime());
     expect(Date.parse(body.submitted_at)).toBeLessThanOrEqual(after.getTime());

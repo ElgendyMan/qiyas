@@ -40,7 +40,7 @@ const startCalls = (calls: ApiCall[]) => calls.filter((call) => call.path === "/
 /** كالخادم: خطوة التعرف تعيد البريد المكتوب بعد تنقيحه، والاسم المكتوب وإلا اسم المتقدم المعروف. */
 const echoIdentity = (call: ApiCall): ApiReply => {
   const body = call.body as ApplyIdentityRequest;
-  return { body: { ...KNOWN, trial_needed: false, candidate: { name: body.candidate_name ?? KNOWN.candidate.name, email: body.candidate_email } } };
+  return { body: { ...KNOWN, trial_needed: false, candidate: { name: body.candidate_name ?? KNOWN.candidate?.name, email: body.candidate_email } } };
 };
 const identityBodies = (calls: ApiCall[]) => calls.filter((call) => call.path.endsWith("/identity")).map((call) => call.body);
 const trialRadio = (host: HTMLElement) => host.querySelector<HTMLInputElement>('input[name="trial"]')!;

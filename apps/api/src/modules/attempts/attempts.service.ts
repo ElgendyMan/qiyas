@@ -37,6 +37,7 @@ import { inTransaction } from "../../shared/transaction.js";
 import { enqueueSubmissionEmails } from "../../shared/submission-mail.js";
 import { jobTitleOf } from "../sharing/access.js";
 import { isEmail, nameFromEmail, normalizeEmail } from "../invitations/invitation-input.js";
+import { consumeTicket } from "./confirm-code.js";
 
 type Db = Pool | PoolClient;
 type Locale = "ar" | "en";
@@ -157,6 +158,13 @@ async function loadEntry(db: Db, token: string, lock: boolean, resumer: string |
   return { via: "public_link", companyId: link.company_id, company, test, invitation: null, link, closed: reason };
 }
 
+/** (المرحلة 2) مدخل عام لمسارات كود التأكيد: يقرأ سياق الرابط (شركة واسمها) بلا قفل ولا كشف متقدم —
+ * الرمز غير الصحيح أو الموقوف يرمي رد الباب المغلق نفسه لذاك المسار. */
+export async function loadEntryPublic(pool: Pool, tokenValue: string): Promise<{ companyId: string; company: { name: string } }> {
+  const entry = await loadEntry(pool, tokenValue, false);
+  return { companyId: entry.companyId, company: { name: entry.company.name } };
+}
+
 /** هل لبريدٍ محاولة جارية لم يحن انتهاؤها بدأها من هذا الرابط نفسه؟ (جائز استكمالها والرابط مغلق). */
 async function resumableFromLink(db: Db, link: QueryResultRow, email: string | null): Promise<boolean> {
   if (!email || !isEmail(email)) return false;
@@ -240,9 +248,9 @@ export async function applyIntro(pool: Pool, token: string): Promise<ApplyIntro>
   return {
     ...intro,
     candidate: { name: candidate.name, email: invitation.candidate_email },
-    attempts: counters.attempts,
-    in_progress: counters.running,
-    trial_needed: !counters.everTried,
+    attempts: counters?.attempts ?? { used: 0, allowed: 0, remaining: 0 },
+    in_progress: Boolean(counters?.running),
+    trial_needed: !counters?.everTried,
   };
 }
 
@@ -262,17 +270,49 @@ export async function applyIdentity(pool: Pool, token: string, body: ApplyIdenti
     }
     const candidate = (await pool.query("SELECT name FROM candidates WHERE company_id = $1 AND id = $2", [entry.companyId, invitation.candidate_id])).rows[0];
     const counters = await countersFor(pool, entry.companyId, invitation.candidate_id, entry.test);
+    // (المرحلة 2) المدعو يكتب اسمه الصحيح قبل أول محاولة: كان اسمه من البريد ولا يقبل تعديلًا — قبل أول محاولة يقبل التعديل وبعدها يُقفل.
+    if (typedName && typedName.length <= 120 && !counters.everTried && typedName !== candidate.name) {
+      await pool.query("UPDATE candidates SET name = $3, updated_at = now() WHERE company_id = $1 AND id = $2", [entry.companyId, invitation.candidate_id, typedName]);
+      candidate.name = typedName;
+    }
     return { candidate: { name: candidate.name, email: invitation.candidate_email }, attempts: counters.attempts, in_progress: counters.running, trial_needed: !counters.everTried };
   }
   if (!isEmail(email)) {
     throw fieldError([{ field: "candidate_email", message_ar: "أدخل بريدًا صالحًا بالصيغة name@example.com.", message_en: "Enter a valid email in the form name@example.com." }]);
   }
-  const known = (await pool.query("SELECT id, name FROM candidates WHERE company_id = $1 AND lower(email) = $2", [entry.companyId, email])).rows[0];
-  // الاسم المكتوب مقدمًا إلا أن يكون الموجود اسمًا حقيقيًا والقادم فارغًا أو اسم البريد الافتراضي
-  const defaultName = nameFromEmail(email);
-  const name = known && known.name !== defaultName ? known.name : typedName || defaultName;
-  const counters = await countersFor(pool, entry.companyId, known?.id ?? null, entry.test);
-  return { candidate: { name, email }, attempts: counters.attempts, in_progress: counters.running, trial_needed: !counters.everTried };
+  // (المرحلة 2) قبل تأكيد بريد الرابط العام: لا كشف — لا اسم ولا عدادات ولا وجود محاولة.
+  // بعد تأكيد سليم (تذكرة قائمة لم تنته) تُعاد العدادات كالمعتاد.
+  const known = (
+    await pool.query(
+      `SELECT id, name, confirm_ticket, confirm_ticket_expires_at FROM candidates
+        WHERE company_id = $1 AND lower(email) = $2`,
+      [entry.companyId, email],
+    )
+  ).rows[0];
+  if (known) {
+    // تذكرة قائمة، أو محاولة (جارية أو سابقة) لهذا البريد على هذا الاختبار — بدأها مثبت البريد:
+    // كلها دلائل هوية كافٍ للعدادات؛ وبدونها الكشف صفري (قبل التأكيد).
+    const ticketAlive = Boolean(known.confirm_ticket) && new Date(known.confirm_ticket_expires_at).getTime() > Date.now();
+    const running = await runningAttempt(pool, entry.companyId, known.id, entry.test.id);
+    const everTried = await pool.query("SELECT 1 FROM attempts WHERE company_id = $1 AND candidate_id = $2 AND test_id = $3 LIMIT 1", [entry.companyId, known.id, entry.test.id]);
+    if (ticketAlive || running || everTried.rowCount) {
+      const counters = await countersFor(pool, entry.companyId, known.id, entry.test);
+      return {
+        candidate: { name: known.name, email },
+        attempts: counters?.attempts ?? { used: 0, allowed: 0, remaining: 0 },
+        in_progress: Boolean(counters?.running),
+        trial_needed: !counters?.everTried,
+      };
+    }
+    return { confirmation_required: true };
+  }
+  // بريد جديد كليًا: يُنشأ صف متقدم (الاسم من البريد) ليسلم الكود أولًا — لا كشف قبل التأكيد
+  await pool.query(
+    `INSERT INTO candidates (company_id, email, name) VALUES ($1, $2, $3)
+     ON CONFLICT (company_id, lower(email)) DO NOTHING`,
+    [entry.companyId, email, nameFromEmail(email)],
+  );
+  return { confirmation_required: true };
 }
 
 const pickToken = (value: string | null | undefined): string | null => (typeof value === "string" && value.length > 0 ? value : null);
@@ -341,6 +381,20 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
         )
       ).rows[0];
       candidateId = upsert.id;
+    }
+
+    // (المرحلة 2) الرابط العام: تذكرة تأكيد البريد إلزامية للبدء والاستكمال —
+    // تُستهلك هنا فورًا داخل معاملة البدء (لمرة واحدة لا تصلح لبدء ثانٍ).
+    // الدعوة الشخصية سرها رمزها نفسه فلا تحتاج تذكرة.
+    if (entry.via === "public_link") {
+      const email = normalizeEmail(String(body.candidate_email ?? ""));
+      const okTicket = await consumeTicket(client, entry.companyId, email, body.confirm_ticket ?? null);
+      if (!okTicket) {
+        throw fieldError([
+          { field: "confirm_ticket", message_ar: "أكّد بريدك بالكود المرسل إليك قبل بدء الاختبار.", message_en: "Confirm your email with the code sent to you before starting." },
+          { field: "code", message_ar: "أكّد بريدك بالكود المرسل إليك قبل بدء الاختبار.", message_en: "Confirm your email with the code sent to you before starting." },
+        ]);
+      }
     }
 
     const resumable = await runningAttempt(client, entry.companyId, candidateId, test.id);
@@ -743,12 +797,13 @@ export async function saveAnswer(pool: Pool, token: string, questionId: string, 
  * بعد انتهاء المهلة 410 (والإغلاق ثابت)، وبعد أن أُغلت 409.
  */
 export async function submitAttempt(pool: Pool, token: string, webBaseUrl = ""): Promise<SubmitAttemptResponse> {
-  const { closed, replyPromiseDays } = await withAttemptLock(pool, token, async (client, attempt) => {
+  const { closed, replyPromiseDays, showScore } = await withAttemptLock(pool, token, async (client, attempt) => {
     if (attempt.status === "in_progress" && attempt.time_over) throw new TimedOut(await closeLocked(client, attempt, "system", webBaseUrl));
     if (attempt.status !== "in_progress") throw new DomainError(ERROR_CODES.ATTEMPT_CLOSED, undefined, CLOSED_ATTEMPT_MESSAGES);
     const closed = await closeLocked(client, attempt, "candidate", webBaseUrl);
-    const replyPromiseDays = Number((await client.query("SELECT reply_promise_days FROM companies WHERE id = $1", [attempt.company_id])).rows[0].reply_promise_days);
-    return { closed, replyPromiseDays };
+    // (المرحلة 2) الدرجة لا ترجع للمتقدم إلا بإعداد الشركة (الافتراضي: الإخفاء)
+    const company = (await client.query("SELECT reply_promise_days, show_score_to_candidate FROM companies WHERE id = $1", [attempt.company_id])).rows[0];
+    return { closed, replyPromiseDays: Number(company.reply_promise_days), showScore: Boolean(company.show_score_to_candidate) };
   });
   if (closed.score_pct !== null && closed.passed !== null) {
     return { submitted_at: closed.submitted_at, status: "graded", score_pct: closed.score_pct, passed: closed.passed, reply_promise_days: replyPromiseDays };
@@ -756,7 +811,8 @@ export async function submitAttempt(pool: Pool, token: string, webBaseUrl = ""):
   return {
     submitted_at: closed.submitted_at,
     status: "pending_review",
-    auto_score_pct: closed.auto_score_pct,
+    // (المرحلة 2) الجزء الآلي يُخفى أيضًا إلا بإظهار الدرجة
+    auto_score_pct: showScore ? closed.auto_score_pct : undefined,
     note_ar: PENDING_REVIEW_NOTE.ar,
     note_en: PENDING_REVIEW_NOTE.en,
     reply_promise_days: replyPromiseDays,

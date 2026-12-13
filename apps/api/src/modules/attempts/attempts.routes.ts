@@ -7,13 +7,16 @@ import type {
   AttemptEventResponse,
   AttemptEventTypeName,
   AttemptState,
+  ConfirmCodeResponse,
   SaveAnswerRequest,
   SaveAnswerResponse,
   StartAttemptRequest,
   SubmitAttemptResponse,
+  VerifyConfirmCodeResponse,
 } from "@qiyas/contracts";
 import { applyIdentitySchema, attemptEventSchema, saveAnswerSchema, startAttemptSchema, submitAttemptSchema } from "./attempts.schemas.js";
-import { applyIdentity, applyIntro, attemptState, recordEvent, saveAnswer, startAttempt, submitAttempt } from "./attempts.service.js";
+import { applyIdentity, applyIntro, attemptState, loadEntryPublic, recordEvent, saveAnswer, startAttempt, submitAttempt } from "./attempts.service.js";
+import { requestConfirmCode, verifyConfirmCode } from "./confirm-code.js";
 
 export interface AttemptRoutesOptions {
   /** أساس رابط الواجهة: به يُبنى رابط لوحة النتائج في بريد إشعار التسليم (US-C11). */
@@ -30,6 +33,40 @@ export const attemptRoutes: FastifyPluginAsync<AttemptRoutesOptions> = async (ap
   app.post("/apply/:token/identity", { schema: applyIdentitySchema }, async (request): Promise<ApplyIdentity> =>
     applyIdentity(app.pgPool!, token(request), request.body as ApplyIdentityRequest),
   );
+
+  // (المرحلة 2) كود تأكيد بريد الرابط العام: الطلب والتحقق — حدود صارمة لكل منهما
+  app.post("/apply/:token/confirm-code", { config: { rateLimit: { max: 120, timeWindow: "1 hour" } } }, async (request): Promise<ConfirmCodeResponse> => {
+    const body = (request.body ?? {}) as { candidate_email?: string };
+    const entry = await loadEntryPublic(app.pgPool!, token(request));
+    return requestConfirmCode(
+      {
+        pool: app.pgPool!,
+        // الكود يسير عبر طابور البريد: حمولته {code} وتُمسح بعد الإرسال (المرحلة 1)
+        sendCode: async (toEmail: string, code: string, companyName: string) => {
+          await app.pgPool!.query(
+            "INSERT INTO email_log (company_id, to_email, template, payload) VALUES ($1, $2, 'confirm-code', $3::jsonb)",
+            [entry.companyId, toEmail, JSON.stringify({ code, company_name: companyName })],
+          );
+        },
+      },
+      {
+        companyId: entry.companyId,
+        email: String(body.candidate_email ?? ""),
+        ip: request.ip,
+        companyName: entry.company.name,
+      },
+    );
+  });
+
+  app.post("/apply/:token/verify-code", { config: { rateLimit: { max: 240, timeWindow: "1 hour" } } }, async (request): Promise<VerifyConfirmCodeResponse> => {
+    const body = (request.body ?? {}) as { candidate_email?: string; code?: string };
+    const entry = await loadEntryPublic(app.pgPool!, token(request));
+    return verifyConfirmCode({ pool: app.pgPool! }, {
+      companyId: entry.companyId,
+      email: String(body.candidate_email ?? ""),
+      code: String(body.code ?? ""),
+    });
+  });
 
   // 201 لمحاولة جديدة، و200 لاستكمال محاولة جارة
   app.post("/attempts/start", { schema: startAttemptSchema }, async (request, reply) => {

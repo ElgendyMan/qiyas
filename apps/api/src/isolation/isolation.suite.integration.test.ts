@@ -422,7 +422,7 @@ describe.skipIf(!url)("مجموعة اختبار العزل عبر المستأ�
       const started = await app.inject({
         method: "POST",
         url: "/api/attempts/start",
-        payload: { public_link_token: linkB.token, candidate_email: `iso-public-${stamp}@iso.test`, consent: true, locale: "ar", company_id: companyAId },
+        payload: { public_link_token: linkB.token, candidate_email: `iso-public-${stamp}@iso.test`, consent: true, locale: "ar", company_id: companyAId, confirm_ticket: "iso-probe-not-a-real-ticket" },
       });
       expect(started.statusCode, started.body).toBe(201);
       const owners = (await pool().query("SELECT count(DISTINCT company_id)::int AS n FROM attempts WHERE test_id = $1", [sharedB.id])).rows[0].n;
