@@ -9,6 +9,7 @@ export function SettingsPage() {
   const { t } = useI18n();
   const [settings, setSettings] = useState<CompanySettings | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -19,6 +20,7 @@ export function SettingsPage() {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setNotice("");
     setSaved(false);
     const form = new FormData(event.currentTarget);
     setBusy(true);
@@ -40,10 +42,11 @@ export function SettingsPage() {
 
   async function uploadLogo(event: React.ChangeEvent<HTMLInputElement>) {
     setError(null);
+    setNotice("");
     const file = event.target.files?.[0];
     if (!file) return;
     if (!["image/png", "image/svg+xml"].includes(file.type) || file.size > 1024 * 1024) {
-      setError(new Error(t("settings.logoInvalid")));
+      setNotice(t("settings.logoInvalid"));
       return;
     }
     try {
@@ -79,7 +82,7 @@ export function SettingsPage() {
         {t("settings.save")}
       </button>
       {saved ? <p className="text-sm text-green-700">{t("settings.saved")}</p> : null}
-      <ErrorBanner error={error} />
+      <ErrorBanner error={error} text={notice} />
     </form>
   );
 }

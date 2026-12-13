@@ -89,7 +89,8 @@ export function TeamPage() {
                 <td className="p-3">{member.role === "owner" ? t("team.roleOwner") : t("team.roleHr")}</td>
                 <td className="p-3">{t(`team.status_${member.status}`)}</td>
                 <td className="p-3 text-end">
-                  {member.status !== "invited" ? (
+                  {/* المالك لا يُعطّل نفسه (الخادم يرفض تعديل الذات) فلا زر في سطره، والمدعو يُفعَّل بقبول دعوته */}
+                  {member.status !== "invited" && member.role !== "owner" ? (
                     <button type="button" onClick={() => toggleStatus(member)} className="rounded-lg border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50">
                       {member.status === "disabled" ? t("team.enable") : t("team.disable")}
                     </button>

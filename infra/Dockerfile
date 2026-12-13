@@ -2,11 +2,12 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 RUN corepack enable
-COPY package.json pnpm-workspace.yaml tsconfig.base.json vitest.config.ts ./
+# القفل مع الصورة: التركيب من pnpm-lock.yaml كما هو (frozen) فلا تُحلّ الإصدارات وقت البناء
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json vitest.config.ts ./
 COPY apps apps
 COPY packages packages
 COPY e2e/package.json e2e/package.json
-RUN pnpm install --no-frozen-lockfile
+RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @qiyas/web build
 
 FROM node:22-alpine
