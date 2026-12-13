@@ -363,6 +363,78 @@ export async function gradeReview(
 }
 
 /** كتم إشعارات اختبار بعينه للعضو الحالي (US-C11): المكتوم لا يصله بريد التسليم. */
+/** (المرحلة 4-د) تعديل درجة مقالي بعد حفظها: بسطر تدقيق مستقل (answer.review-edit
+ * يحمل القديمة والجديدة)، وبإعادة حساب درجة المحاولة ونجاحها كما في المراجعة
+ * الأولى بالضبط — المراجعة الواحدة منزهة للمراجعين، والتعديل مسار مالك منفصل. */
+export async function editReviewGrade(
+  pool: Pool,
+  input: { companyId: string; reviewerId: string; answerId: string; pointsEarned: number },
+): Promise<ReviewGradeResponse> {
+  return inTransaction(pool, async (client) => {
+    const row = (
+      await client.query(
+        `SELECT aa.id AS answer_id, aa.attempt_id, aa.points_earned AS old_points, tq.points
+           FROM attempt_answers aa
+           JOIN test_questions tq ON tq.company_id = aa.company_id AND tq.id = aa.test_question_id
+           JOIN attempts a ON a.company_id = aa.company_id AND a.id = aa.attempt_id
+          WHERE aa.company_id = $1 AND aa.id = $2 AND aa.reviewed_at IS NOT NULL
+          FOR UPDATE OF aa, a`,
+        [input.companyId, input.answerId],
+      )
+    ).rows[0];
+    if (!row) throw new DomainError(ERROR_CODES.NOT_FOUND);
+    const points = Number(row.points);
+    const earned = input.pointsEarned;
+    if (!Number.isFinite(earned) || earned < 0 || earned > points || Math.round(earned * 100) / 100 !== earned) {
+      throw fieldError([
+        {
+          field: "points_earned",
+          message_ar: `الدرجة بين 0 و${points} بمنزلتين عشريتين على الأكثر.`,
+          message_en: `The grade is between 0 and ${points}, with at most two decimals.`,
+        },
+      ]);
+    }
+    await client.query(
+      `UPDATE attempt_answers SET points_earned = $3, reviewed_at = now(), reviewed_by = $4, updated_at = now()
+        WHERE company_id = $1 AND id = $2`,
+      [input.companyId, input.answerId, earned, input.reviewerId],
+    );
+    const state = (
+      await client.query(
+        `SELECT (SELECT count(*)::int FROM attempt_answers x
+                  WHERE x.company_id = a.company_id AND x.attempt_id = a.id AND x.needs_manual_review AND x.reviewed_at IS NULL) AS pending,
+                ${autoScoreOf("a")} AS auto_score_pct,
+                (SELECT t.pass_threshold_pct FROM tests t WHERE t.company_id = a.company_id AND t.id = a.test_id) AS threshold
+           FROM attempts a WHERE a.company_id = $1 AND a.id = $2
+           FOR UPDATE`,
+        [input.companyId, row.attempt_id],
+      )
+    ).rows[0];
+    const score = Number(state.auto_score_pct ?? 0);
+    let final = false;
+    let passed: boolean | null = null;
+    if (state.pending === 0) {
+      final = true;
+      passed = score >= Number(state.threshold);
+      await client.query(
+        `UPDATE attempts SET status = 'graded', final_score_pct = $3, is_passed = $4, updated_at = now()
+          WHERE company_id = $1 AND id = $2`,
+        [input.companyId, row.attempt_id, score, passed],
+      );
+    }
+    await audit(client, {
+      companyId: input.companyId,
+      actorType: "staff",
+      actorId: input.reviewerId,
+      action: "answer.review-edit",
+      entity: "attempt_answer",
+      entityId: input.answerId,
+      meta: { attempt_id: row.attempt_id, points_earned: earned, previous_points_earned: Number(row.old_points) },
+    });
+    return { answer_id: input.answerId, attempt_id: String(row.attempt_id), score_pct: final ? score : null, auto_score_pct: score, passed, final };
+  });
+}
+
 export async function setNotificationMute(
   pool: Pool,
   input: { companyId: string; userId: string; testId: string; muted: boolean },

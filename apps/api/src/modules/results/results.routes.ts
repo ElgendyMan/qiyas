@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import type { NotificationMuteRequest, ReviewGradeRequest } from "@qiyas/contracts";
 import { requireActiveCompany, requireRole } from "../../app/plugins/auth.js";
-import { attemptReport, gradeReview, listComparison, reviewQueue, setNotificationMute } from "./results.service.js";
+import { attemptReport, editReviewGrade, gradeReview, listComparison, reviewQueue, setNotificationMute } from "./results.service.js";
 import { notificationMuteSchema, reviewGradeSchema } from "./results.schemas.js";
 
 const id = (request: { params?: unknown }) => (request.params as { id: string }).id;
@@ -33,6 +33,16 @@ export const resultRoutes: FastifyPluginAsync = async (app) => {
 
   app.patch("/answers/:id/review", { preHandler: MEMBER(), schema: reviewGradeSchema }, async (request) =>
     gradeReview(app.pgPool!, {
+      companyId: request.authUser!.companyId,
+      reviewerId: request.authUser!.userId,
+      answerId: id(request),
+      pointsEarned: (request.body as ReviewGradeRequest).points_earned,
+    }),
+  );
+
+  // (المرحلة 4-د) تعديل درجة مقالي بعد حفظها: للمالك فقط (تدقيق مستقل answer.review-edit بإعادة حساب)
+  app.patch("/answers/:id/review-edit", { preHandler: [app.authenticate, requireRole("owner"), requireActiveCompany], schema: reviewGradeSchema }, async (request) =>
+    editReviewGrade(app.pgPool!, {
       companyId: request.authUser!.companyId,
       reviewerId: request.authUser!.userId,
       answerId: id(request),

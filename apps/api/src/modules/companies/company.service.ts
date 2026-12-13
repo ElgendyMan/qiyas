@@ -137,6 +137,18 @@ export async function updateMemberStatus(deps: AuthDeps, input: { companyId: str
 }
 
 /** تفعيل الشركة بأمر المشغّل مع سطر تدقيق بفاعل operator (خطة M1). */
+/** (المرحلة 4-ب) إيقاف شركة: يغلق دخول موظفيها ومسارات متقدميها كافةً
+ * (الدعوات والروابط العامة)، ومن له محاولة جارية يستكملها. */
+export async function suspendCompany(pool: Pool, slug: string): Promise<{ id: string; name: string } | null> {
+  const row = (await pool.query(
+    `UPDATE companies SET status = 'suspended', updated_at = now() WHERE slug = $1 AND status = 'active' RETURNING id, name`,
+    [slug],
+  )).rows[0];
+  if (!row) return null;
+  await audit(pool, { companyId: row.id, actorType: "operator", action: "company.suspend", entity: "companies", entityId: row.id });
+  return row;
+}
+
 export async function activateCompany(pool: Pool, slug: string): Promise<{ id: string; name: string } | null> {
   const row = (await pool.query(
     `UPDATE companies SET status = 'active', updated_at = now() WHERE slug = $1 AND status = 'pending' RETURNING id, name`,

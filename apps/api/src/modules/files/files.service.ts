@@ -31,12 +31,19 @@ export async function storeFile(db: Db, input: StoreFileInput): Promise<StoredFi
   const fullPath = join(input.storageDir, storageKey);
   await mkdir(dirname(fullPath), { recursive: true });
   await writeFile(fullPath, input.bytes);
-  const row = (await db.query(
-    `INSERT INTO files (id, company_id, kind, storage_key, byte_size, mime, original_filename, uploaded_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, storage_key, mime, byte_size`,
-    [id, input.companyId, input.kind, storageKey, input.bytes.length, input.mime, input.originalFilename ?? null, input.uploadedBy],
-  )).rows[0];
-  return row;
+  try {
+    const row = (await db.query(
+      `INSERT INTO files (id, company_id, kind, storage_key, byte_size, mime, original_filename, uploaded_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, storage_key, mime, byte_size`,
+      [id, input.companyId, input.kind, storageKey, input.bytes.length, input.mime, input.originalFilename ?? null, input.uploadedBy],
+    )).rows[0];
+    return row;
+  } catch (error) {
+    // (المرحلة 4-هـ) الملف وقاعدة البيانات ليسا معاملة واحدة: فشل الإدراج يُتبع
+    // بمحو الملف المكتوب فلا يبقى يتيم بلا سجل (الآلة الأخرى — DELETE بجانب السجل — تمسحه)
+    await rm(fullPath, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 export async function readFileBytes(db: Db, storageDir: string, fileId: string): Promise<{ bytes: Buffer; mime: string; filename: string | null } | null> {

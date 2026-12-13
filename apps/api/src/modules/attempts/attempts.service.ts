@@ -45,7 +45,7 @@ type Locale = "ar" | "en";
 /** رمز الدخول كما يُصدر (32 بايت base64url)؛ ما خلافه ليس رمزًا فلا يُبحث عنه. */
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,64}$/;
 
-const COMPANY_SELECT = "c.name AS company_name, c.slug, c.default_locale, c.reply_promise_days, (f.id IS NOT NULL) AS has_logo";
+const COMPANY_SELECT = "c.name AS company_name, c.slug, c.default_locale, c.reply_promise_days, c.status AS company_status, (f.id IS NOT NULL) AS has_logo";
 
 interface CompanyContext {
   name: string;
@@ -131,6 +131,8 @@ async function loadEntry(db: Db, token: string, lock: boolean, resumer: string |
     const company = companyContext(invitation);
     // الأرشفة توقف الدعوات (البند 14)
     if (test.status !== "published") throw closed("test_unavailable", company, test, "invitation");
+    // (المرحلة 4-ب) شركة موقوفة: دعواتها وأبوابها تُغلق (الموظفون مرفوضون أصلًا بالمصادقة)
+    if (invitation.company_status === "suspended") throw closed("test_unavailable", company, test, "invitation");
     // الدعوة المنتهية مغلقة؛ ومحاولة جارية لم يحن انتهاؤها تبقى قابلة للاستكمال من الرابط نفسه
     // سواء مرّ العامل الخلفي فأغلقها أم لم يمرّ (فلا يتغير الباب بتوقيت مهمة خلفية)
     const expired = invitation.status === "expired" || Boolean(invitation.time_over);
@@ -155,6 +157,8 @@ async function loadEntry(db: Db, token: string, lock: boolean, resumer: string |
   // ومن له محاولة جارية يستكملها كالمعتاد.
   if (Boolean(link.public_links_disabled) && !(await resumableFromLink(db, link, resumer))) throw closed("paused", company, test, "public_link");
   if (test.status !== "published") throw closed("test_unavailable", company, test, "public_link");
+  // (المرحلة 4-ب) شركة موقوفة: الدخول الجديد يُغلق، ومن له محاولة جارية يستكملها (بياناته لا تضيع)
+  if (link.company_status === "suspended" && !(await resumableFromLink(db, link, resumer))) throw closed("test_unavailable", company, test, "public_link");
   // القاعدة 8: إيقاف، أو انتهاء تاريخ، أو استنفاد سقف — يمنع الدخول الجديد، ويبقى استكمال محاولة جارية بدأت من هذا الرابط
   const reason: EntryClosedReason | null = link.is_paused ? "paused" : link.time_over ? "expired" : Number(link.uses_count) >= Number(link.max_uses) ? "exhausted" : null;
   if (reason && !(await resumableFromLink(db, link, resumer))) throw closed(reason, company, test, "public_link");

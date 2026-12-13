@@ -259,6 +259,38 @@ describe.skipIf(!url)("النتائج وخط القرار: المقارنة وا
     expectError(await grade("6f0a2f1e-1111-4222-8333-444455556666", 1), 404, "NOT_FOUND");
   });
 
+  it("(المرحلة 4-د) تعديل درجة مقالي بعد حفظها: للمالك فقط، بسطر تدقيق مستقل، وبإعادة حساب الدرجة والنجاح", async () => {
+    // باسمر الأولى رُوجعت بنصف درجة (50%) — التعديل يرفع المقال إلى كامل
+    const b1Attempt = await attemptIdOf("b-result@example.com", mixedTestId, 1);
+    const answerId = await essayAnswerIdOf(b1Attempt);
+    // hr ممنوع من التعديل (مالك فقط)
+    expectError(await app.inject({ method: "PATCH", url: `/api/answers/${answerId}/review-edit`, headers: hr(), payload: { points_earned: 1 } }), 403, "FORBIDDEN");
+    // التعديل من نصف إلى كامل: موضوعي 1 + مقال 1 = 2/3 ≈ 66.67 (كان 50) والنجاح ينعكس (عتبة 60)
+    const edited = await app.inject({ method: "PATCH", url: `/api/answers/${answerId}/review-edit`, headers: owner(), payload: { points_earned: 1 } });
+    expect(edited.statusCode, edited.body).toBe(200);
+    const editedBody = edited.json() as ReviewGradeResponse;
+    expect(editedBody.final).toBe(true);
+    expect(editedBody.score_pct).toBeCloseTo(66.67, 1);
+    expect(editedBody.passed).toBe(true);
+    // القاعدة تعكس الإعادة الحسابية
+    const row = (await pool().query("SELECT status, final_score_pct, is_passed FROM attempts WHERE id = $1", [b1Attempt])).rows[0];
+    expect(row.status).toBe("graded");
+    expect(Number(row.final_score_pct)).toBeCloseTo(66.67, 1);
+    expect(row.is_passed).toBe(true);
+    // سطر تدقيق مستقل يحمل القديمة والجديدة
+    const auditRow = (await pool().query(
+      "SELECT meta FROM audit_log WHERE action = 'answer.review-edit' AND entity_id = $1 ORDER BY created_at DESC LIMIT 1",
+      [answerId],
+    )).rows[0];
+    expect(auditRow.meta.points_earned).toBe(1);
+    expect(auditRow.meta.previous_points_earned).toBe(0.5);
+    // خارج المدى: 400 كالمراجعة الأصلية
+    expectError(await app.inject({ method: "PATCH", url: `/api/answers/${answerId}/review-edit`, headers: owner(), payload: { points_earned: 2 } }), 400, "VALIDATION");
+    // مجهول: 404
+    expectError(await app.inject({ method: "PATCH", url: `/api/answers/6f0a2f1e-1111-4222-8333-444455556666/review-edit`, headers: owner(), payload: { points_earned: 1 } }), 404, "NOT_FOUND");
+  });
+
+
   it("جدول المقارنة بعد التصحيح (US-C14 والقاعدة 2): آخر محاولة مكتملة هي المعروضة بدرجتها النهائية", async () => {
     const rows = (await (await comparison(mixedTestId)).json()) as ComparisonRow[];
     const b = rows.find((row) => row.candidate.email === "b-result@example.com")!;
@@ -374,7 +406,8 @@ describe.skipIf(!url)("النتائج وخط القرار: المقارنة وا
 
     const bProfile = (await (await profile(await candidateIdOf("b-result@example.com"))).json()) as CandidateProfile;
     expect(bProfile.attempts.map((attempt) => attempt.attempt_no)).toEqual([2, 1]);
-    expect(bProfile.attempts[1].score_pct).toBeCloseTo(50, 1);
+    // (4-د عدّلت محاولة باسمر الأولى: المقال رُفع من نصف إلى كامل → 66.67)
+    expect(bProfile.attempts[1].score_pct).toBeCloseTo(66.67, 1);
   });
 
   it("العزل: شركة أخرى لا ترى تقريرًا ولا متقدمًا ولا طابورًا ولا مقارنة (البند 2)", async () => {
@@ -442,6 +475,11 @@ describe.skipIf(!url)("النتائج وخط القرار: المقارنة وا
     expect(existsSync(join(storageDir, "cv", company.companyId, cvId))).toBe(true);
 
     expectError(await app.inject({ method: "DELETE", url: `/api/candidates/${candidateId}`, headers: hr() }), 403, "FORBIDDEN");
+    // (المرحلة 4-أ) قبل الحذف: لهذا المتقدم رسائل في سجل بريد شركته (دعوة/تأكيد…)
+    const mailBefore = Number(
+      (await pool().query("SELECT count(*)::int AS n FROM email_log WHERE company_id = $1 AND lower(to_email) = 'c-result@example.com'", [company.companyId])).rows[0].n,
+    );
+    expect(mailBefore).toBeGreaterThan(0);
     const deleted = await app.inject({ method: "DELETE", url: `/api/candidates/${candidateId}`, headers: owner() });
     expect(deleted.statusCode, deleted.body).toBe(200);
     expect(deleted.json() as DeletedResponse).toEqual({ id: candidateId, deleted: true });
@@ -453,6 +491,11 @@ describe.skipIf(!url)("النتائج وخط القرار: المقارنة وا
     expect(existsSync(join(storageDir, "cv", company.companyId, cvId))).toBe(false);
     expect(await auditActions("candidate", candidateId)).toEqual(expect.arrayContaining(["candidate.stage", "candidate.cv", "candidate.delete"]));
     expectError(await profile(candidateId), 404, "NOT_FOUND");
+    // وبعد الحذف: صفر رسائل لبريد هذا المتقدم في سجل الشركة (أثره الشخصي مُسح بما فيه رسائله)
+    expect(
+      Number((await pool().query("SELECT count(*)::int AS n FROM email_log WHERE company_id = $1 AND lower(to_email) = 'c-result@example.com'", [company.companyId])).rows[0].n),
+      "email_log للشركة نفسها بعد الحذف",
+    ).toBe(0);
   });
 
   it("حدود الحذف: متقدم شركة أخرى مجهول للمالك الآخر", async () => {

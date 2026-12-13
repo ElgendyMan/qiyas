@@ -214,7 +214,7 @@ export async function deleteCandidate(
 ): Promise<DeletedResponse> {
   return inTransaction(pool, async (client) => {
     const candidate = (
-      await client.query("SELECT id, cv_file_id FROM candidates WHERE company_id = $1 AND id = $2 FOR UPDATE", [input.companyId, input.candidateId])
+      await client.query("SELECT id, cv_file_id, lower(email) AS email FROM candidates WHERE company_id = $1 AND id = $2 FOR UPDATE", [input.companyId, input.candidateId])
     ).rows[0];
     if (!candidate) throw new DomainError(ERROR_CODES.NOT_FOUND);
     const counts = (
@@ -241,6 +241,11 @@ export async function deleteCandidate(
     await client.query("DELETE FROM attempts WHERE company_id = $1 AND candidate_id = $2", [input.companyId, input.candidateId]);
     await client.query("DELETE FROM invitations WHERE company_id = $1 AND candidate_id = $2", [input.companyId, input.candidateId]);
     await client.query("DELETE FROM pipeline_events WHERE company_id = $1 AND candidate_id = $2", [input.companyId, input.candidateId]);
+    // (المرحلة 4-أ) مسح أثر المتقدم الشخصي من سجل البريد أيضًا: بريده واسمه داخل رسائل
+    // الدعوة/التأكيد/التذكير — بقاء الرسائل ببريده بعد حذفه يبقي بياناته الشخصية.
+    if (candidate.email) {
+      await client.query("DELETE FROM email_log WHERE company_id = $1 AND lower(to_email) = $2", [input.companyId, candidate.email]);
+    }
     await client.query("DELETE FROM candidates WHERE company_id = $1 AND id = $2", [input.companyId, input.candidateId]);
     if (candidate.cv_file_id) {
       const storageKey = (await client.query("SELECT storage_key FROM files WHERE id = $1", [candidate.cv_file_id])).rows[0]?.storage_key;

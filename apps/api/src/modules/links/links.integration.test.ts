@@ -391,6 +391,32 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
     expect(reopened.statusCode, reopened.body).toBe(201);
   });
 
+  it("(المرحلة 4-ب) إيقاف الشركة يغلق دعواتها وروابطها العامة، والاستئناف يبقى، والتفعيل يعيد الباب", async () => {
+    const t = await publishedTest(app, headers(), { title_ar: "اختبار إيقاف الشركة" }, 3);
+    const created = (await create(t.id, { max_uses: 10, expires_at: future(7) })).json() as CreatedLink;
+    const linkToken = tokenOfLink(created.url);
+    const email = `suspend-${stamp}@example.com`;
+    const started = await startVia(linkToken, email);
+    expect(started.statusCode, started.body).toBe(201);
+    // إيقاف الشركة: الباب يُغلق لكل جديد (410 كما كل باب مغلق)
+    await pool().query("UPDATE companies SET status = 'suspended' WHERE id = $1", [company.companyId]);
+    try {
+      const blockedIntro = await intro(linkToken);
+      expect(blockedIntro.statusCode, blockedIntro.body).toBe(410);
+      const blockedStart = await startVia(linkToken, `new-${stamp}@example.com`, "ar", true);
+      expect(blockedStart.statusCode, blockedStart.body).toBe(410);
+      // من بدأ قبل الإيقاف يستكمل محاولته الجارية
+      const resume = await startVia(linkToken, email);
+      expect(resume.statusCode, resume.body).toBe(200);
+      expect(resume.json()).toMatchObject({ attempt_no: 1, resumed: true });
+    } finally {
+      // إعادة التفعيل دومًا: هذا الملف يستعمل جار الشركة نفسها للاختبارات التالية
+      await pool().query("UPDATE companies SET status = 'active' WHERE id = $1", [company.companyId]);
+    }
+    const reopened = await startVia(linkToken, `back-${stamp}@example.com`);
+    expect(reopened.statusCode, reopened.body).toBe(201);
+  });
+
   it("رمز مجهول أو غير صالح لا يفتح شيئًا (404) ولا يكشف وجوده", async () => {
     for (const token of ["A".repeat(43), "short", "has spaces and symbols!", "…" + "x".repeat(30)]) {
       expectError(await intro(token), 404, "NOT_FOUND");
