@@ -24,3 +24,14 @@ describe("تقنيع السجلات", () => {
     expect(masked).not.toContain("عبد");
   });
 });
+
+describe("(المرحلة 3) تقنيع رموز الدخول في السجلات", () => {
+  it("رمز دخول طويل (base64url) يُقنَّع في أي نص، والقصير يبقى", () => {
+    const token = "A".repeat(43);
+    const masked = maskText(`/api/apply/${token}`);
+    expect(masked).toContain("AA******AA");
+    expect(masked).not.toContain(token);
+    // القصير (معرفات uuid قصيرة الأجزاء أو كلمات) لا يمسّه القناع
+    expect(maskText("كلمة عادية")).toBe("كلمة عادية");
+  });
+});

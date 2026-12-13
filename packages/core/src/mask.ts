@@ -23,9 +23,15 @@ export function maskEmail(email: string): string {
   return `${maskLocal(email.slice(0, at))}@${maskDomain(email.slice(at + 1))}`;
 }
 
-/** أي نص (رسالة خطأ مثلًا) تُستبدل فيه كل البريدات بصورتها المقنَّعة. */
+/** أي نص (رسالة خطأ مثلًا) تُستبدل فيه كل البريدات بصورتها المقنَّعة.
+ * (المرحلة 3) ورموز الدخول الطويلة (base64url ≥20 حرفًا: رموز apply/attempts/الدعوة/الاستعادة)
+ * تُقنَّع كذلك — سجل الوصول أو الخطأ لا يحمل رمز دخول صالحًا. */
+const TOKEN_RE = /[A-Za-z0-9_-]{20,}/g;
 export function maskText(text: string): string {
-  return text.replace(EMAIL_RE, (m) => maskEmail(m));
+  return text.replace(EMAIL_RE, (m) => maskEmail(m)).replace(TOKEN_RE, (m) => {
+    if (m.length < 20) return m;
+    return m.slice(0, 2) + "*".repeat(6) + m.slice(-2);
+  });
 }
 
 /** اسم شخص مقنَّع: الحرف الأول ثم نقطتان، وبقية الاسم نجوم بطول الاسم. */

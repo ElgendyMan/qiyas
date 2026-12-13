@@ -6,10 +6,15 @@
 /** بادئة BOM التي بها يتعرف Excel على الترميز UTF-8. */
 export const CSV_BOM = "﻿";
 
-/** يحوّل قيمة خلية إلى نص CSV: القيمة الفارغة سطر فارغ لا «null». */
+/** يحوّل قيمة خلية إلى نص CSV: القيمة الفارغة سطر فارغ لا «null».
+ * (المرحلة 3) حقن الصيغ (CSV injection): أي خلية نصية تبدأ بـ= أو + أو - أو @ أو Tab أو CR
+ * تُسبَق بعلامة ' — فلا تفسّرها الجداول كصيغة تُنفَّذ (بيانات المتقدمين مجال هجوم مباشر). */
 function cell(value: string | number | boolean | null | undefined): string {
   const text = value === null || value === undefined ? "" : String(value);
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  const needsQuote = /[",\r\n]/.test(text);
+  const dangerous = /^[=+\-@\t\r]/.test(text);
+  const guarded = dangerous ? `'${text}` : text;
+  return needsQuote || dangerous ? `"${guarded.replaceAll('"', '""')}"` : guarded;
 }
 
 /** يبني ملف CSV كاملًا: BOM ثم صف العناوين ثم الصفوف، بفاصل الأسطر القياسي CRLF. */

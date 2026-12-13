@@ -26,6 +26,21 @@ describe("toCsv", () => {
 });
 
 describe("csvNumber", () => {
+  it("(المرحلة 3) خلايا الصيغ مُحيَّدة: بادئة = + - @ أو Tab لا تُنفَّذ عند الفتح", () => {
+    // بيانات المتقدمين حقل هجوم مباشر: =CMD() أو +2+2 أو @x تُسبق بـ' فلا تُفسَّر صيغة
+    const out = toCsv(["name"], [["=2+2"], ["+SUM(A1)"], ["-1+1"], ["@HYPERLINK(\"x\")"], ["\t=9"], ["\r=9"], ["سارة"], [42], ["=name@x"]]);
+    expect(out).toContain("\"'=2+2\"");
+    expect(out).toContain("\"'+SUM(A1)\"");
+    expect(out).toContain("\"'-1+1\"");
+    expect(out).toContain("\"'@HYPERLINK");
+    expect(out).toContain("\"'\t=9\"");
+    expect(out).toContain("\"'\r=9\"");
+    // النص العادي والأرقام لم يمسّها التحييد
+    expect(out).toContain("42");
+    // خلية تعبيرٍ عادي فيه @ بمنتصف النص لا تُمس (البادئة فقط تُحيَّد)
+    expect(out).toContain("\"'=name@x\"");
+  });
+
   it("تقريب إلى منزلتين وإلا خلية فارغة", () => {
     expect(csvNumber(82.005)).toBe(82.01);
     expect(csvNumber(16.666666)).toBe(16.67);
