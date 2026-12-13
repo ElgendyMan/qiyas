@@ -28,5 +28,10 @@
     "vitest": "^3.0.0",
     "jsdom": "^26.0.0",
     "@playwright/test": "^1.50.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "fast-jwt": ">=6.3.8"
+    }
   }
 }
