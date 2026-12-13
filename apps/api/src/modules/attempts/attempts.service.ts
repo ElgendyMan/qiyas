@@ -397,21 +397,6 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
     const resumable = await runningAttempt(client, entry.companyId, candidateId, test.id);
     // من دخل من رابط مغلق فلا طريق له إلا استكمال جاريه؛ وما عداه يعود إلى الرسالة المهذبة
     if (!resumable && entry.closed) throw closed(entry.closed, entry.company, test, entry.via);
-
-    // (المرحلة 2) الرابط العام: تذكرة تأكيد البريد إلزامية للبدء والاستكمال —
-    // تُستهلك هنا فورًا داخل معاملة البدء (لمرة واحدة لا تصلح لبدء ثانٍ).
-    // الدعوة الشخصية سرها رمزها نفسه فلا تحتاج تذكرة.
-    if (entry.via === "public_link") {
-      const email = normalizeEmail(String(body.candidate_email ?? ""));
-      const okTicket = await consumeTicket(client, entry.companyId, email, body.confirm_ticket ?? null);
-      if (!okTicket) {
-        throw fieldError([
-          { field: "confirm_ticket", message_ar: "أكّد بريدك بالكود المرسل إليك قبل بدء الاختبار.", message_en: "Confirm your email with the code sent to you before starting." },
-          { field: "code", message_ar: "أكّد بريدك بالكود المرسل إليك قبل بدء الاختبار.", message_en: "Confirm your email with the code sent to you before starting." },
-        ]);
-      }
-    }
-
     if (resumable) {
       // استكمال بمتقدّم جارٍ: لا محاولة جديدة ولا استهلاك للاستخدام؛ الرمز القديم يبطل
       const attemptToken = generateToken();
@@ -433,6 +418,21 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
       };
     }
 
+
+    // (المرحلة 2) الرابط العام: تذكرة تأكيد البريد إلزامية للبدء الجديد فقط —
+    // الاستئناف معفى (بدّ محاولته الجارية أثبت بريده بتذكرة استُهلكت يومها)،
+    // والدعوة الشخصية سرها رمزها فلا تحتاج تذكرة.
+    if (entry.via === "public_link") {
+      const email = normalizeEmail(String(body.candidate_email ?? ""));
+      const okTicket = await consumeTicket(client, entry.companyId, email, body.confirm_ticket ?? null);
+      if (!okTicket) {
+        throw fieldError([
+          { field: "confirm_ticket", message_ar: "أكّد بريدك بالكود المرسل إليك قبل بدء الاختبار.", message_en: "Confirm your email with the code sent to you before starting." },
+          { field: "code", message_ar: "أكّد بريدك بالكود المرسل إليك قبل بدء الاختبار.", message_en: "Confirm your email with the code sent to you before starting." },
+        ]);
+      }
+    }
+
     const used = Number((await client.query("SELECT count(*)::int AS n FROM attempts WHERE company_id = $1 AND candidate_id = $2 AND test_id = $3", [entry.companyId, candidateId, test.id])).rows[0].n);
     const allowed = allowedOf(test);
     // سقف المحاولات: كل محاولة بدأت تُحسب ولو انتهى وقتها
@@ -447,12 +447,22 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
     // الترتيب يُحفظ في المحاولة فيبقى نفسه عند الاستكمال
     const questionIds = (await client.query("SELECT id FROM test_questions WHERE company_id = $1 AND test_id = $2 ORDER BY position", [entry.companyId, test.id])).rows.map((row) => row.id as string);
     const order = test.shuffle ? shuffled(questionIds) : questionIds;
+    // (المرحلة 2d) خلط الاختيارات لكل محاولة: أسئلة الاختيار المتعدد يخلط ترتيب خياراتها
+    // لكل محاولة (لا يكشف أطول خيار = الصحيح)، ويُخزّن بخريطة {questionId: [optionIndex…]}
+    // في المحاولة فيثبت عبر الطلبات والاستكمال والتصحيح (التصحيح بالمعرف لا بالترتيب).
+    const optionOrders: Record<string, number[]> = {};
+    for (const qid of order) {
+      const snapshot = (await client.query("SELECT snapshot FROM test_questions WHERE company_id = $1 AND id = $2", [entry.companyId, qid])).rows[0]?.snapshot as { options?: unknown[] } | undefined;
+      if (snapshot?.options && Array.isArray(snapshot.options) && snapshot.options.length > 1) {
+        optionOrders[qid] = shuffled([...snapshot.options.keys()]);
+      }
+    }
     const attemptToken = generateToken();
     const attempt = (
       await client.query(
-        `INSERT INTO attempts (company_id, test_id, candidate_id, invitation_id, test_link_id, token_hash, attempt_no, locale, question_order,
+        `INSERT INTO attempts (company_id, test_id, candidate_id, invitation_id, test_link_id, token_hash, attempt_no, locale, question_order, option_orders,
                                started_at, expires_at, consent_text, consent_accepted_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid[], now(), now() + make_interval(mins => $10::int), $11, now())
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid[], $12::jsonb, now(), now() + make_interval(mins => $10::int), $11, now())
          RETURNING id, started_at, expires_at`,
         [
           entry.companyId,
@@ -466,6 +476,7 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
           order,
           Number(test.duration_min),
           CONSENT_TEXT[locale],
+          JSON.stringify(optionOrders),
         ],
       )
     ).rows[0];
@@ -663,7 +674,7 @@ export async function attemptState(pool: Pool, token: string, webBaseUrl = ""): 
   }
   const row = (
     await pool.query(
-      `SELECT a.company_id, a.status, a.closed_via, a.attempt_no, a.locale, a.question_order, a.started_at, a.expires_at, a.submitted_at, a.consent_text,
+      `SELECT a.company_id, a.status, a.closed_via, a.attempt_no, a.locale, a.question_order, a.started_at, a.expires_at, a.submitted_at, a.consent_text, a.option_orders,
               t.title_ar, t.title_en, t.duration_min, c.reply_promise_days, now() AS server_time,
               EXISTS (SELECT 1 FROM attempt_answers aa
                        WHERE aa.company_id = a.company_id AND aa.attempt_id = a.id AND aa.needs_manual_review AND aa.reviewed_at IS NULL) AS pending_review
@@ -674,17 +685,24 @@ export async function attemptState(pool: Pool, token: string, webBaseUrl = ""): 
       [attempt.id],
     )
   ).rows[0];
+  // (المرحلة 2d) خريطة ترتيب الخيارات المخلوطة لهذه المحاولة (questionId → [optionIndex…])
+  const optionOrders = (row.option_orders ?? {}) as Record<string, number[]>;
   const questions = await orderedQuestions(pool, row.company_id, row.question_order as string[]);
   const saved = (await pool.query("SELECT test_question_id, answer, updated_at FROM attempt_answers WHERE company_id = $1 AND attempt_id = $2", [row.company_id, attempt.id])).rows;
   const list: AttemptQuestion[] = questions.map((question, index) => {
     const snapshot = question.snapshot as AttemptQuestion;
+    // (المرحلة 2d) الخيارات بترتيب هذه المحاولة المخزّن؛ بلا خريطة فبترتيب اللقطة الأصلي
+    const orderMap = optionOrders[question.id as string];
+    const options = Array.isArray(snapshot.options) && orderMap
+      ? orderMap.flatMap((i) => (snapshot.options![i] != null ? [snapshot.options![i]] : []))
+      : snapshot.options;
     return {
       id: question.id as string,
       position: index + 1,
       type: snapshot.type,
       title_ar: snapshot.title_ar,
       title_en: snapshot.title_en,
-      options: snapshot.options,
+      options: options as AttemptQuestion["options"],
       max_answer_chars: snapshot.max_answer_chars,
       points: Number(question.points),
     };

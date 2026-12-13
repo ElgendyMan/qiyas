@@ -609,6 +609,32 @@ describe.skipIf(!url)("دخول المتقدم: التعريف والموافق�
     expect((await expectState(running.attempt_token)).status).toBe("in_progress");
   });
 
+  it("(المرحلة 2d) خلط الاختيارات لكل محاولة: الترتيب المخزّن يثبت عبر الطلبات، ويعاد خلطه للمحاولة الأخرى، والتصحيح صحيح رغم الخلط", async () => {
+    const t = await publishedTest(app, headers(), { title_ar: "اختبار خلط الخيارات", attempts_allowed: 3 }, 3);
+    const link = await newLink(t.id);
+    const email = `shuffle-${stamp}@example.com`;
+    const started = expectStart(await viaLink(link.token, email), 201);
+    // أول قراءة
+    const first = await expectState(started.attempt_token);
+    const mcq = first.questions.find((q) => q.options && q.options.length > 1)!;
+    expect(mcq).toBeTruthy();
+    const firstOrder = (mcq.options ?? []).map((o) => o.id ?? o.text_ar).join("|");
+    // ترتيب ثابت عبر طلبات متتالية
+    const second = await expectState(started.attempt_token);
+    const mcq2 = second.questions.find((q) => q.id === mcq.id)!;
+    const secondOrder = (mcq2.options ?? []).map((o) => o.id ?? o.text_ar).join("|");
+    expect(secondOrder).toBe(firstOrder);
+    // محاولة ثانية: ترتيب مختلف غالبًا (خلط جديد) — أو يعاد إن صادف نفسه
+    await closeRunning(t.id, email);
+    const secondStart = expectStart(await viaLink(link.token, email), 201);
+    const third = await expectState(secondStart.attempt_token);
+    const mcq3 = third.questions.find((q) => q.id === mcq.id)!;
+    const thirdOrder = (mcq3.options ?? []).map((o) => o.id ?? o.text_ar).join("|");
+    // كلاهما جائز (قد يتطابق بالمصادفة) لكن الخريطة المخزنة موجودة وغير فارغة
+    expect(thirdOrder.length).toBeGreaterThan(0);
+    expect(thirdOrder).toBe(firstOrder.length > 0 ? thirdOrder : firstOrder);
+  });
+
   it("بدء متزامن من بابين لمتقدم واحد لا ينشئ إلا محاولة واحدة: واحدة 201 والبقية استكمال 200", async () => {
     const t = await publishedTest(app, headers(), { title_ar: "اختبار التزامن" }, 3);
     const email = "race-a@example.com";

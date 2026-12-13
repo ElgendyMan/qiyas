@@ -21,6 +21,8 @@ export const up = (pgm) => {
       ADD COLUMN public_links_disabled   boolean NOT NULL DEFAULT false;
     ALTER TABLE attempt_answers
       ADD COLUMN option_order jsonb;
+    ALTER TABLE attempts
+      ADD COLUMN option_orders jsonb NOT NULL DEFAULT '{}'::jsonb;
   `);
 };
 
@@ -40,5 +42,7 @@ export const down = (pgm) => {
       DROP COLUMN IF EXISTS public_links_disabled;
     ALTER TABLE attempt_answers
       DROP COLUMN IF EXISTS option_order;
+    ALTER TABLE attempts
+      DROP COLUMN IF EXISTS option_orders;
   `);
 };
