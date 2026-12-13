@@ -95,7 +95,24 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     trustProxy: config.trustProxy,
   });
 
-  await app.register(helmet, { contentSecurityPolicy: false });
+  // (المرحلة 3) CSP مفعّل بلا تعطيل: الـAPI JSON (الافتراضي none يصدّ كل التحميلات)،
+  // ويُسمح للشعار وملفات الـCV بما يناسب كائنات JSON من الخادم نفسه — لا برمجيات خارجية.
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],
+        // واجهة React من أصل آخر عبر nginx؛ الـAPI نفسه لا يقدم HTML
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+        // ملفات PNG/PDF تُقدَّم من هذا الأصل بمساراتها المباشرة
+        imgSrc: ["'self'"],
+        objectSrc: ["'self'"],
+      },
+    },
+    // لا صفحة من الـAPI تُضمَّن داخل إطار أي موقع (روابط الدعوة تُفتح مباشرة)
+    frameguard: { action: "deny" },
+  });
 
   await app.register(rateLimit, {
     global: true,
@@ -106,9 +123,9 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       new RateLimitedError(errorBody(ERROR_CODES.RATE_LIMITED, { retryAfterSec: Math.ceil(Number(context.ttl) / 1000) })),
   });
 
-  // رفع الشعار بجسد خام (US-C18): png أو svg فقط، وحد المسار ميجابايت واحد.
+  // رفع الشعار بجسد خام (US-C18): PNG فقط (SVG مستند نشط — المرحلة 3)، وحد المسار ميجابايت.
   // ورفع سيرة المتقدم كذلك (US-C16): PDF أو DOCX حتى 5 ميغابايت.
-  for (const mime of ["image/png", "image/svg+xml", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]) {
+  for (const mime of ["image/png", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]) {
     app.addContentTypeParser(mime, { parseAs: "buffer" }, (_request, body, done) => done(null, body));
   }
 

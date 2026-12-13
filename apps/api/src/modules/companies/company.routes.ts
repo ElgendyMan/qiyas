@@ -25,7 +25,12 @@ export const companyRoutes: FastifyPluginAsync<CompanyRoutesOptions> = async (ap
 
   app.post("/companies/me/logo", { preHandler: [app.authenticate, ...OWNER()], bodyLimit: 1024 * 1024 }, async (request, reply) => {
     const mime = (request.headers["content-type"] ?? "").split(";")[0].trim();
-    if (mime !== "image/png" && mime !== "image/svg+xml") {
+    // (المرحلة 3) الشعار PNG فقط: SVG مستند نشط يفتح باب XSS بمعرّف ومحتوى مضمّن
+    if (mime !== "image/png") {
+      throw new DomainError(ERROR_CODES.VALIDATION, { fields: ["logo"] });
+    }
+    // توقيع PNG الحقيقي: بلا تزوير امتداد أو ترويسة
+    if (!(request.body as Buffer).subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
       throw new DomainError(ERROR_CODES.VALIDATION, { fields: ["logo"] });
     }
     const settings = await getCompanySettings(app.pgPool!, request.authUser!.companyId);

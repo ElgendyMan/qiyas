@@ -217,9 +217,36 @@ describe.skipIf(!url)("حلقة الهوية: تسجيل وتفعيل ودخول
     expect(publicGet.headers["content-type"]).toBe("image/png");
     expect(publicGet.rawPayload.length).toBe(logoBytes.length);
 
+    // (المرحلة 3) SVG مرفوض كليًا (مستند نشط)، وPNG المزوّر التوقيع مرفوض
+    // SVG بلا محلل أصلا: يرد 415 (نوع غير مدعوم) — رفض صارم كذلك
+    expect([400, 415]).toContain((await app.inject({ method: "POST", url: "/api/companies/me/logo", headers: { ...ownerJar.header(), "content-type": "image/svg+xml" }, payload: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`) })).statusCode);
+    expect((await app.inject({ method: "POST", url: "/api/companies/me/logo", headers: { ...ownerJar.header(), "content-type": "image/png" }, payload: Buffer.from("PNG????not-really") })).statusCode).toBe(400);
     // نوع غير مسموح وحمم أكبر من ميجابايت مرفوضان
     expect((await app.inject({ method: "POST", url: "/api/companies/me/logo", headers: { ...ownerJar.header(), "content-type": "text/plain" }, payload: "hello" })).statusCode).toBe(400);
     expect((await app.inject({ method: "POST", url: "/api/companies/me/logo", headers: { ...ownerJar.header(), "content-type": "image/png" }, payload: Buffer.alloc(1024 * 1024 + 10, 1) })).statusCode).toBe(413);
+  });
+
+  it("(المرحلة 3) الخروج يبطل الجلسة على الخادم: الكوكي القديم لا يعمل بعد الخروج", async () => {
+    // جار مستقل حتى لا يبطل اختبارُ الخروج جلسةَ الاختبارات التالية
+    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: ownerEmail, password } });
+    expect(login.statusCode, login.body).toBe(200);
+    // جار مستقل يمسك الكوكي (لا يمس جار ownerJar فلا تُبطل جلسة الاختبارات التالية)
+    const logoutJar = jar();
+    logoutJar.store(login);
+    const header = logoutJar.header();
+    // كوكي صالح قبل الخروج
+    const before = await app.inject({ method: "GET", url: "/api/auth/me", headers: header });
+    expect(before.statusCode).toBe(200);
+    // الخروج
+    const out = await app.inject({ method: "POST", url: "/api/auth/logout", headers: header });
+    expect(out.statusCode).toBe(200);
+    // الكوكي نفسه بعد الخروج: 401 (بطل على الخادم لا بمسح المتصفح فقط)
+    const after = await app.inject({ method: "GET", url: "/api/auth/me", headers: header });
+    expect(after.statusCode, after.body).toBe(401);
+    // استعادة جلسة ownerJar للاختبارات التالية (الرفع أسقط الجلسة القديمة نفسها كذلك)
+    const relogin = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: ownerEmail, password } });
+    ownerJar.store(relogin);
+    expect(relogin.statusCode, relogin.body).toBe(200);
   });
 
   it("(المرحلة 2e) إعدادا الشركة الجديدان: إظهار الدرجة للمتقدم وتعطيل الروابط العامة — قراءة وتعديل وتدقيق", async () => {

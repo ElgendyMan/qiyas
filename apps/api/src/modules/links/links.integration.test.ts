@@ -96,8 +96,9 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
     companyName = row.name as string;
     companySlug = row.slug as string;
     // شعار للشركة: يظهر في صفحة التعريف وفي تفاصيل الرسالة المهذبة
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#1265a8"/></svg>`;
-    const upload = await app.inject({ method: "POST", url: "/api/companies/me/logo", headers: { ...headers(), "content-type": "image/svg+xml" }, payload: Buffer.from(svg) });
+    // (المرحلة 3) PNG فقط — SVG مستند نشط ممنوع
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8]);
+    const upload = await app.inject({ method: "POST", url: "/api/companies/me/logo", headers: { ...headers(), "content-type": "image/png" }, payload: pngBytes });
     expect(upload.statusCode, upload.body).toBe(201);
     test = await publishedTest(app, headers(), { title_ar: "اختبار الروابط" });
   });
@@ -149,7 +150,7 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
     // والشعار نفسه يُقدَّم للعموم من عنوانه
     const logo = await app.inject({ method: "GET", url: page.json().company.logo_url });
     expect(logo.statusCode, logo.body).toBe(200);
-    expect(logo.headers["content-type"]).toContain("image/svg+xml");
+    expect(logo.headers["content-type"]).toContain("image/png");
 
     const audit = (await pool().query("SELECT action, entity, meta FROM audit_log WHERE company_id = $1 AND action = 'link.create' AND entity_id = $2", [company.companyId, link.id])).rows[0];
     expect(audit).toEqual({ action: "link.create", entity: "test_link", meta: { test_id: test.id, max_uses: 25, expires_at: expiresAt } });

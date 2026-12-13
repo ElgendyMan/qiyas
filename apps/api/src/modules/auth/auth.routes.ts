@@ -32,7 +32,12 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
     return { user_id: result.user_id, email: result.email, name: result.name, role: result.role, company: result.company };
   });
 
-  app.post("/logout", async (_request, reply) => {
+  app.post("/logout", { preHandler: app.authenticate }, async (request, reply) => {
+    // (المرحلة 3) الخروج يبطل الجلسة على الخادم: رفع session_version يُسقط أي كوكي مسروق أو منسوخ
+    await app.pgPool!.query("UPDATE staff_users SET session_version = session_version + 1, updated_at = now() WHERE company_id = $1 AND id = $2", [
+      request.authUser!.companyId,
+      request.authUser!.userId,
+    ]);
     reply.clearCookie(SESSION_COOKIE, { path: "/" });
     return { status: "ok" };
   });

@@ -39,5 +39,9 @@ describe("الصيغة الموحدة للخطأ", () => {
     const res = await app.inject({ method: "GET", url: "/healthz" });
     expect(res.headers["x-content-type-options"]).toBe("nosniff");
     expect(res.headers["x-frame-options"]).toBeDefined();
+    // (المرحلة 3) CSP مفعّلة لا معطلة: الافتراضي none وإطار الأسلاف none
+    expect(res.headers["content-security-policy"]).toContain("default-src 'none'");
+    expect(res.headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(res.headers["content-security-policy"]).toContain("form-action 'none'");
   });
 });
