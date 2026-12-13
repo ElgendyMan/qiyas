@@ -18,6 +18,7 @@ import { createInviteToken, type AuthDeps } from "../auth/auth.service.js";
 export async function getCompanySettings(pool: Pool, companyId: string): Promise<CompanySettings> {
   const row = (await pool.query(
     `SELECT c.id, c.name, c.slug, c.status, c.default_locale, c.reply_promise_days, c.logo_file_id,
+            c.show_score_to_candidate, c.public_links_disabled,
             f.id AS live_logo_id
        FROM companies c
        LEFT JOIN files f ON f.id = c.logo_file_id AND f.deleted_at IS NULL
@@ -32,6 +33,8 @@ export async function getCompanySettings(pool: Pool, companyId: string): Promise
     status: companyStatusName(row.status),
     default_locale: row.default_locale,
     reply_promise_days: Number(row.reply_promise_days),
+    show_score_to_candidate: Boolean(row.show_score_to_candidate),
+    public_links_disabled: Boolean(row.public_links_disabled),
     logo_url: row.live_logo_id ? `/api/companies/${row.slug}/logo` : null,
   };
 }
@@ -60,6 +63,14 @@ export async function updateCompany(pool: Pool, input: { companyId: string; acto
   if (patch.reply_promise_days !== undefined) {
     values.push(patch.reply_promise_days);
     assignments.push(`reply_promise_days = $${values.length}`);
+  }
+  if (patch.show_score_to_candidate !== undefined) {
+    values.push(patch.show_score_to_candidate);
+    assignments.push(`show_score_to_candidate = $${values.length}`);
+  }
+  if (patch.public_links_disabled !== undefined) {
+    values.push(patch.public_links_disabled);
+    assignments.push(`public_links_disabled = $${values.length}`);
   }
   await pool.query(`UPDATE companies SET ${assignments.join(", ")} WHERE id = $1`, values);
   await audit(pool, {

@@ -8,6 +8,10 @@ export interface CompanySettings {
   status: CompanyStatusName;
   default_locale: "ar" | "en";
   reply_promise_days: number;
+  /** (المرحلة 2) إظهار الدرجة للمتقدم في رد التسليم — الافتراضي false (الإخفاء). */
+  show_score_to_candidate: boolean;
+  /** (المرحلة 2) تعطيل الرابط العام للشركة: دعوات شخصية فقط. */
+  public_links_disabled: boolean;
   logo_url: string | null;
 }
 
@@ -15,6 +19,8 @@ export interface UpdateCompanyRequest {
   name?: string;
   default_locale?: "ar" | "en";
   reply_promise_days?: number;
+  show_score_to_candidate?: boolean;
+  public_links_disabled?: boolean;
 }
 
 export type StaffStatusName = "invited" | "active" | "disabled";

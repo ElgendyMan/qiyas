@@ -119,7 +119,7 @@ async function loadEntry(db: Db, token: string, lock: boolean, resumer: string |
   const hash = hashToken(token);
   const invitation = (
     await db.query(
-      `SELECT i.id, i.company_id, i.test_id, i.candidate_id, i.candidate_email, i.locale, i.status, (i.expires_at <= now()) AS time_over, ${COMPANY_SELECT}
+      `SELECT i.id, i.company_id, i.test_id, i.candidate_id, i.candidate_email, i.locale, i.status, (i.expires_at <= now()) AS time_over, c.public_links_disabled, ${COMPANY_SELECT}
          FROM invitations i JOIN companies c ON c.id = i.company_id
          LEFT JOIN files f ON f.id = c.logo_file_id AND f.deleted_at IS NULL
         WHERE i.token_hash = $1${lock ? " FOR UPDATE OF i" : ""}`,
@@ -141,7 +141,7 @@ async function loadEntry(db: Db, token: string, lock: boolean, resumer: string |
   }
   const link = (
     await db.query(
-      `SELECT l.id, l.company_id, l.test_id, l.max_uses, l.uses_count, l.is_paused, l.expires_at, (l.expires_at <= now()) AS time_over, ${COMPANY_SELECT}
+      `SELECT l.id, l.company_id, l.test_id, l.max_uses, l.uses_count, l.is_paused, l.expires_at, (l.expires_at <= now()) AS time_over, c.public_links_disabled, ${COMPANY_SELECT}
          FROM test_links l JOIN companies c ON c.id = l.company_id
          LEFT JOIN files f ON f.id = c.logo_file_id AND f.deleted_at IS NULL
         WHERE l.token_hash = $1${lock ? " FOR UPDATE OF l" : ""}`,
@@ -151,6 +151,9 @@ async function loadEntry(db: Db, token: string, lock: boolean, resumer: string |
   if (!link) throw new DomainError(ERROR_CODES.NOT_FOUND);
   const test = await testOf(db, link.company_id, link.test_id);
   const company = companyContext(link);
+  // (المرحلة 2e) الشركة عطّلت الروابط العامة: الباب كله مغلق (الدعوات الشخصية تعمل)؛
+  // ومن له محاولة جارية يستكملها كالمعتاد.
+  if (Boolean(link.public_links_disabled) && !(await resumableFromLink(db, link, resumer))) throw closed("paused", company, test, "public_link");
   if (test.status !== "published") throw closed("test_unavailable", company, test, "public_link");
   // القاعدة 8: إيقاف، أو انتهاء تاريخ، أو استنفاد سقف — يمنع الدخول الجديد، ويبقى استكمال محاولة جارية بدأت من هذا الرابط
   const reason: EntryClosedReason | null = link.is_paused ? "paused" : link.time_over ? "expired" : Number(link.uses_count) >= Number(link.max_uses) ? "exhausted" : null;
@@ -165,7 +168,10 @@ export async function loadEntryPublic(pool: Pool, tokenValue: string, email?: st
   // يسمح طلبُ الكود — الاستئناف يمر من التأكيد كالبداية الجديدة تمامًا.
   if (email) {
     const hash = hashToken(tokenValue);
-    const link = (await pool.query("SELECT company_id, test_id, id, is_paused, (expires_at <= now()) AS time_over FROM test_links WHERE token_hash = $1", [hash])).rows[0];
+    const link = (await pool.query(
+      "SELECT tl.company_id, tl.test_id, tl.id, tl.is_paused, (tl.expires_at <= now()) AS time_over, c.public_links_disabled FROM test_links tl JOIN companies c ON c.id = tl.company_id WHERE tl.token_hash = $1",
+      [hash],
+    )).rows[0];
     if (link) {
       const resumable = await resumableFromLink(pool, link, email);
       if (resumable) {

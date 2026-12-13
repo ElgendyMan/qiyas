@@ -10,6 +10,8 @@ export const updateCompanySchema = {
       name: { type: "string", minLength: 1, maxLength: 120 },
       default_locale: { type: "string", enum: ["ar", "en"] },
       reply_promise_days: { type: "integer", minimum: 1, maximum: 30 },
+      show_score_to_candidate: { type: "boolean" },
+      public_links_disabled: { type: "boolean" },
     },
   },
 };

@@ -364,6 +364,32 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
     expectError(await patch(link.id, { is_paused: false }), 409, "TEST_STATE_INVALID");
   });
 
+  it("(المرحلة 2e) تعطيل الشركة للروابط العامة يغلق بابها فورًا، والاستئناف يبقى", async () => {
+    const t = await publishedTest(app, headers(), { title_ar: "اختبار إعداد الروابط" }, 3);
+    const createRes = await create(t.id, { max_uses: 10, expires_at: future(7) });
+    expect(createRes.statusCode, createRes.body).toBe(201);
+    const created = createRes.json() as CreatedLink;
+    const linkToken = tokenOfLink(created.url);
+    // بداية عادية بعد التأكيد (بريد مثبت)
+    const email = `disabled-links-${stamp}@example.com`;
+    const started = (await startVia(linkToken, email));
+    expect(started.statusCode, started.body).toBe(201);
+    // تعطيل الشركة للروابط العامة: intro يرفض بالباب نفسه (410/409)، والجارية تستأنف
+    await pool().query("UPDATE companies SET public_links_disabled = true WHERE id = $1", [company.companyId]);
+    const blockedIntro = await intro(linkToken);
+    expect(blockedIntro.statusCode, blockedIntro.body).toBe(409);
+    const blockedStart = await startVia(linkToken, `blocked-${stamp}@example.com`, "ar", true);
+    expect(blockedStart.statusCode, blockedStart.body).toBe(409);
+    // الاستئناف يعمل لمن بدأ قبل التعطيل
+    const resume = await startVia(linkToken, email);
+    expect(resume.statusCode, resume.body).toBe(200);
+    expect(resume.json()).toMatchObject({ attempt_no: 1, resumed: true });
+    // إعادة التفعيل: الباب يفتح من جديد
+    await pool().query("UPDATE companies SET public_links_disabled = false WHERE id = $1", [company.companyId]);
+    const reopened = await startVia(linkToken, `reopened-${stamp}@example.com`);
+    expect(reopened.statusCode, reopened.body).toBe(201);
+  });
+
   it("رمز مجهول أو غير صالح لا يفتح شيئًا (404) ولا يكشف وجوده", async () => {
     for (const token of ["A".repeat(43), "short", "has spaces and symbols!", "…" + "x".repeat(30)]) {
       expectError(await intro(token), 404, "NOT_FOUND");

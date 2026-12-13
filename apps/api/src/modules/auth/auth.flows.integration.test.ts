@@ -222,6 +222,23 @@ describe.skipIf(!url)("حلقة الهوية: تسجيل وتفعيل ودخول
     expect((await app.inject({ method: "POST", url: "/api/companies/me/logo", headers: { ...ownerJar.header(), "content-type": "image/png" }, payload: Buffer.alloc(1024 * 1024 + 10, 1) })).statusCode).toBe(413);
   });
 
+  it("(المرحلة 2e) إعدادا الشركة الجديدان: إظهار الدرجة للمتقدم وتعطيل الروابط العامة — قراءة وتعديل وتدقيق", async () => {
+    const beforeRes = await app.inject({ method: "GET", url: "/api/companies/me", headers: ownerJar.header() });
+    const before = beforeRes.json();
+    expect(before.show_score_to_candidate).toBe(false);
+    expect(before.public_links_disabled).toBe(false);
+
+    const patch = await app.inject({ method: "PATCH", url: "/api/companies/me", headers: ownerJar.header(), payload: { show_score_to_candidate: true, public_links_disabled: true } });
+    expect(patch.statusCode).toBe(200);
+    expect(patch.json().show_score_to_candidate).toBe(true);
+    expect(patch.json().public_links_disabled).toBe(true);
+
+    // التدقيق يسجل الحقلين
+    const auditRow = (await pool().query("SELECT meta FROM audit_log WHERE action = 'company.update' ORDER BY created_at DESC LIMIT 1")).rows[0];
+    expect(auditRow.meta.fields).toEqual(expect.arrayContaining(["show_score_to_candidate", "public_links_disabled"]));
+
+  });
+
   it("دعوة بريد مستخدم مسبقًا تُرفض، والعضو لا يعطّل نفسه", async () => {
     expect((await app.inject({ method: "POST", url: "/api/companies/me/users", headers: ownerJar.header(), payload: { email: ownerEmail } })).statusCode).toBe(409);
     const me = (await app.inject({ method: "GET", url: "/api/auth/me", headers: ownerJar.header() })).json();
