@@ -21,6 +21,16 @@ export interface SmtpOptions {
   body: string;
   /** مهلة كل خطوة بالمللي (الافتراضي 10 ثوانٍ). */
   timeoutMs?: number;
+  /** معرف الرسالة الثابت لكل صف طابور: Message-ID واحد للرسالة الواحدة في كل محاولاتها (تتبع الأثر والتكرار). */
+  messageId?: string;
+  /** اسم EHLO (المعرف في الرحلة): من البيئة، واسم المضيف الافتراضي للإنتاج. */
+  ehloName?: string;
+  /** تجاوز التحقق فادح لشهادة TLS — للتطوير فقط؛ يُرفض في الإنتاج. */
+  allowInsecureTls?: boolean;
+  /** يسمح بالمصادقة على اتصال غير مشفر (كلمة المرور صافية) — للتطوير فقط؛ يُرفض في الإنتاج. */
+  allowInsecureAuth?: boolean;
+  /** مضيفون محل ثقة للتطوير المحلي (مثل مستلم اختبار) — لا يُستخدم للإرسال الإنتاجي. */
+  trustedHosts?: string[];
 }
 
 interface Reply {
@@ -42,6 +52,7 @@ class SmtpDialogue {
     socket: Socket | TLSSocket,
     private readonly timeoutMs: number,
     private readonly host: string,
+    private readonly tlsOptions: { rejectUnauthorized: boolean },
   ) {
     this.socket = socket;
     this.listen();
@@ -97,7 +108,8 @@ class SmtpDialogue {
     this.socket.removeAllListeners("error");
     this.socket.removeAllListeners("close");
     this.socket.setTimeout(0);
-    const tlsSocket = connectTls({ socket: this.socket as Socket, servername: this.host, rejectUnauthorized: false });
+    // الشهادة تُتحقق ضد اسم المضيف (rejectUnauthorized من خيارات الاستدعاء)
+    const tlsSocket = connectTls({ socket: this.socket as Socket, servername: this.host, rejectUnauthorized: this.tlsOptions.rejectUnauthorized });
     await new Promise<void>((resolve, reject) => {
       tlsSocket.once("secureConnect", () => resolve());
       tlsSocket.once("error", reject);
@@ -114,28 +126,37 @@ class SmtpDialogue {
   }
 }
 
-/** رسالة واحدة عبر خادم SMTP: يرمى عند أي فشل ليأخذه طابور إعادة المحاولة. */
+/** رسالة واحدة عبر خادم SMTP: يرمى عند أي فشل ليأخذه طابور إعادة المحاولة.
+ * أمان النقل: يتحقق من شهادة الخادم دائمًا (رفض غير مصرح به) إلا بتجاوز تطوير صريح،
+ * والمصادقة لا تسير على اتصال غير مشفر — إن لم يكن STARTTLS متاحًا والاتصال ليس SMTPS رُفض الإرسال. */
 export async function sendSmtpMail(options: SmtpOptions): Promise<void> {
   if (!options.host) throw new Error("SMTP_HOST غير معيَّن");
   const timeoutMs = options.timeoutMs ?? 10_000;
+  const rejectUnauthorized = !options.allowInsecureTls;
   const raw = options.secure
     ? await new Promise<TLSSocket>((resolve, reject) => {
-        const socket = connectTls({ host: options.host, port: options.port, servername: options.host, rejectUnauthorized: false }, () => resolve(socket));
+        const socket = connectTls({ host: options.host, port: options.port, servername: options.host, rejectUnauthorized }, () => resolve(socket));
         socket.on("error", reject);
       })
     : await new Promise<Socket>((resolve, reject) => {
         const socket = connectTcp({ host: options.host, port: options.port }, () => resolve(socket));
         socket.on("error", reject);
       });
-  const dialogue = new SmtpDialogue(raw, timeoutMs, options.host);
+  const dialogue = new SmtpDialogue(raw, timeoutMs, options.host, { rejectUnauthorized });
   try {
     await dialogue.expect(220);
-    let ehlo = await ehloOf(dialogue);
+    let ehlo = await ehloOf(dialogue, options.ehloName);
+    let tlsActive = Boolean(options.secure);
     if (!options.secure && ehlo.lines.some((line) => /^250[- ]STARTTLS\b/i.test(line))) {
       dialogue.send("STARTTLS");
       await dialogue.expect(220);
       await dialogue.upgradeTls();
-      ehlo = await ehloOf(dialogue);
+      tlsActive = true;
+      ehlo = await ehloOf(dialogue, options.ehloName);
+    }
+    // المصادقة على اتصال غير مشفر ترفض: كلمة المرور صافية في AUTH PLAIN
+    if (options.user && !tlsActive && !options.allowInsecureAuth) {
+      throw new Error("خادم البريد لا يدعم التشفير (STARTTLS/SMTPS): رُفضت المصادقة على اتصال مفتوح");
     }
     if (options.user) {
       const credentials = Buffer.from(`\u0000${options.user}\u0000${options.pass ?? ""}`, "utf8").toString("base64");
@@ -153,6 +174,8 @@ export async function sendSmtpMail(options: SmtpOptions): Promise<void> {
       `From: ${options.from}`,
       `To: ${options.to}`,
       `Subject: ${utf8Header(options.subject)}`,
+      // معرف ثابت لكل محاولات الصف: يمنع ازدواج العرض عند إعادة المحاولة ويتيح تتبع الرسالة
+      ...(options.messageId ? [`Message-ID: <${options.messageId}>`] : []),
       "MIME-Version: 1.0",
       'Content-Type: text/plain; charset="UTF-8"',
       "Content-Transfer-Encoding: base64",
@@ -166,7 +189,7 @@ export async function sendSmtpMail(options: SmtpOptions): Promise<void> {
   }
 }
 
-function ehloOf(dialogue: SmtpDialogue): Promise<Reply> {
-  dialogue.send("EHLO qiyas.local");
+function ehloOf(dialogue: SmtpDialogue, ehloName?: string): Promise<Reply> {
+  dialogue.send(`EHLO ${ehloName || "qiyas.local"}`);
   return dialogue.expect(250);
 }

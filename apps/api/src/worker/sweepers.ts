@@ -4,6 +4,8 @@ import type { Pool } from "pg";
 import { closeExpiredAttempt } from "../modules/attempts/attempts.service.js";
 
 export const MAX_EMAIL_ATTEMPTS = 5;
+/** مهلة استرجاع صف حُجز بـsending ثم انقطع العامل قبله (دقيقة): بعدها يُعاد للطابور. */
+export const SENDING_STUCK_MINUTES = 1;
 
 export interface EmailQueueRow {
   id: string;
@@ -38,43 +40,76 @@ export async function closeExpiredAttempts(pool: Pool, webBaseUrl = ""): Promise
   return closed;
 }
 
-/** طابور البريد: دفعة بقفل تخطّي، ثم إرسال كل صف وتحديثه، والفاشل يعود للطابور بتراجع متزايد حتى حد المحاولات. */
-export async function processEmailQueue(pool: Pool, send: SendEmail): Promise<{ processed: number; sent: number; failed: number }> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const batch = await client.query<import("pg").QueryResultRow & EmailQueueRow>(
-      `SELECT id, to_email, template, payload, attempt_count
-         FROM email_log
-        WHERE status = 'queued' AND next_attempt_at <= now()
-        ORDER BY next_attempt_at
-        FOR UPDATE SKIP LOCKED
-        LIMIT 10`,
-    );
-    let sent = 0;
-    let failed = 0;
-    for (const row of batch.rows) {
-      const attempts = Number(row.attempt_count) + 1;
-      try {
-        await send(row);
-        await client.query("UPDATE email_log SET status = 'sent', sent_at = now(), attempt_count = attempt_count + 1, updated_at = now() WHERE id = $1", [row.id]);
-        sent += 1;
-      } catch (error) {
-        const lastError = String((error as Error).message).slice(0, 500);
-        if (attempts >= MAX_EMAIL_ATTEMPTS) {
-          await client.query("UPDATE email_log SET status = 'failed', attempt_count = attempt_count + 1, last_error = $2, updated_at = now() WHERE id = $1", [row.id, lastError]);
-          failed += 1;
-        } else {
-          await client.query("UPDATE email_log SET attempt_count = attempt_count + 1, last_error = $2, next_attempt_at = now() + make_interval(mins => $3::int), updated_at = now() WHERE id = $1", [row.id, lastError, attempts]);
-        }
-      }
+/** الصفوف التي حُجزت بـsending ثم انقطع العامل قبل إثباتها: يعيدها للطابور بعد المهلة. */
+export async function reclaimStuckSending(pool: Pool, stuckMinutes = SENDING_STUCK_MINUTES): Promise<number> {
+  const result = await pool.query(
+    "UPDATE email_log SET status = 'queued', next_attempt_at = now(), updated_at = now() WHERE status = 'sending' AND updated_at < now() - make_interval(mins => $1::int)",
+    [stuckMinutes],
+  );
+  return result.rowCount ?? 0;
+}
+
+/** بعد الحالة النهائية تمسح الروابط والرموز من الحمولة: لا يبقى رابط دعوة/استعادة صالحًا في سجل البريد. */
+export async function scrubSentPayloads(pool: Pool): Promise<number> {
+  const result = await pool.query(
+    `UPDATE email_log SET payload = payload - 'link' - 'token' - 'reset_token' - 'invite_token', updated_at = now()
+      WHERE status IN ('sent', 'failed') AND (payload ? 'link' OR payload ? 'token' OR payload ? 'reset_token' OR payload ? 'invite_token')`,
+  );
+  return result.rowCount ?? 0;
+}
+
+/** طابور البريد — دفعة بقفل تخطّي، إرسال معزول لكل صف، والتسليم «مرة واحدة على الأقل»:
+ * 1) معاملة قصيرة تحجز الصفوف بـsending (لن يلمسها عامل آخر)،
+ * 2) الإرسال خارج المعاملة (لا يُبقي اتصال قاعدة مفتوحًا أثناء شبكة البريد)،
+ * 3) معاملة قصيرة لكل صف تثبت sent/failed أو تعيده للطابور بتراجع.
+ * فشل صف واحد لا يوقف بقية الدفعة: لكل صف try مستقل وسجل للصف المعطوب. */
+export async function processEmailQueue(
+  pool: Pool,
+  send: SendEmail,
+  onRowError?: (row: EmailQueueRow, error: unknown, fatal: boolean) => void,
+): Promise<{ processed: number; sent: number; failed: number }> {
+  // 1) الحجز: sending خارج إرسال البريد، فلا تُفتح معاملة أثناء اتصالات SMTP
+  const reserved = await pool.query<import("pg").QueryResultRow & EmailQueueRow>(
+    `UPDATE email_log SET status = 'sending', updated_at = now()
+      WHERE id IN (
+        SELECT id FROM email_log
+         WHERE status = 'queued' AND next_attempt_at <= now()
+         ORDER BY next_attempt_at
+         FOR UPDATE SKIP LOCKED
+         LIMIT 10
+      )
+      RETURNING id, to_email, template, payload, attempt_count`,
+  );
+  let sent = 0;
+  let failed = 0;
+  for (const row of reserved.rows) {
+    const attempts = Number(row.attempt_count) + 1;
+    // 2) الإرسال خارج المعاملة — معزول: فشل صف لا يرمي الدفعة
+    let sendError: unknown = null;
+    try {
+      await send(row);
+    } catch (error) {
+      sendError = error;
     }
-    await client.query("COMMIT");
-    return { processed: batch.rows.length, sent, failed };
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
+    // 3) الإثبات في معاملته القصيرة
+    try {
+      if (!sendError) {
+        await pool.query("UPDATE email_log SET status = 'sent', sent_at = now(), attempt_count = attempt_count + 1, updated_at = now() WHERE id = $1", [row.id]);
+        sent += 1;
+      } else if (attempts >= MAX_EMAIL_ATTEMPTS) {
+        const lastError = String((sendError as Error).message).slice(0, 500);
+        await pool.query("UPDATE email_log SET status = 'failed', attempt_count = attempt_count + 1, last_error = $2, updated_at = now() WHERE id = $1", [row.id, lastError]);
+        failed += 1;
+        onRowError?.(row, sendError, true);
+      } else {
+        const lastError = String((sendError as Error).message).slice(0, 500);
+        await pool.query("UPDATE email_log SET status = 'queued', attempt_count = attempt_count + 1, last_error = $2, next_attempt_at = now() + make_interval(mins => $3::int), updated_at = now() WHERE id = $1", [row.id, lastError, attempts]);
+        onRowError?.(row, sendError, false);
+      }
+    } catch (dbError) {
+      // فشل إثبات الصف نفسه: سجل نبّه عليه؛ الصف سيُسترجع من sending بعد المهلة
+      onRowError?.(row, dbError, true);
+    }
   }
+  return { processed: reserved.rows.length, sent, failed };
 }

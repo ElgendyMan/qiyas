@@ -17,12 +17,15 @@
 - فرع العمل: `production-hardening` (من main @ ebb5f94).
 - ملاحظة بيئة: مستودع qiyas استُعيد من `download/qiyas-m6.bundle` (آخر حالة موثقة). الالتزامات الأمنية السابقة (إبطال الخروج/تنقية SVG) ليست في هذا الأصل — ستُعاد ضمن المراحل 1 و3 حسب الخطة نفسها.
 
-## المرحلة 1: أساس البريد — 🔄 جارية
+## المرحلة 1: أساس البريد — ✅ منجزة (التزام مرحلي)
 
-- [x] fast-jwt: التحقق من الإصدار الحالي وترقية @fastify/jwt.
-- [ ] shared/smtp.ts: TLS إلزامي + APP_ENV.
-- [ ] الأسرار في compose + worker.
-- [ ] عزل أخطاء الـ worker.
-- [ ] حالة sending في الطابور + استرجاع العالق + Message-ID.
-- [ ] تعقيم الروابط من email_log بعد الحالة النهائية.
-- [ ] webBaseUrl لإشعار التسليم.
+- [x] **fast-jwt الحرجة (3 critical + 3 high + 4 moderate):** رقّيت @fastify/jwt إلى 10.2.9 (fast-jwt 6.3.8) + `pnpm.overrides.fast-jwt>=6.3.8` يثبّت المصحح في القفل. `pnpm audit --prod` نظيف، 421/421 قبله ناجحة.
+- [x] **SMTP TLS:** أزلت `rejectUnauthorized:false` (كان يقبل أي شهادة!) — التحقق صار إلزاميًا، وتجاوز تطوير صريح (`allowInsecureTls/allowInsecureAuth`) يُسمح به في `APP_ENV=development` فقط. المصادقة على اتصال غير مشفر تُرفض رسالة (خطأ «لا يدعم التشفير») ولو قدم الخادم AUTH. EHLO من `SMTP_EHLO_NAME`.
+- [x] **APP_ENV:** مرجع البيئة بدل NODE_ENV؛ بوابة إقلاع الإنتاج (config.ts + 11 اختبارًا في config.test.ts): يرفض smtp بلا SMTP_HOST، ومزودي console/file، وJWT_SECRET ضعيف/افتراضي/معروف (<32)، وWEB_BASE_URL بلا قيمة أو localhost. cookieSecure يتبع APP_ENV (staging أيضًا).
+- [x] **الأسرار:** compose يمرر `${JWT_SECRET:?}` (بلا احتياطي معروف) للخدمتين api وworker معًا (كان worker بلا سر فيموت قبل أول دورة)، وSMTP_* وWEB_BASE_URL يمرران للعامل، وAPP_ENV=development افتراضيًا في compose المطور.
+- [x] **عزل أخطاء العامل:** كل صف بريد بـtry مستقل + `onRowError` ينبّه (سجل خطأ) بلا إيقاف الدفعة؛ خطأ إثبات الصف نفسه يُنبّه أيضًا والصف يُسترجع من sending بعد المهلة.
+- [x] **الطابور:** حجز بـ`sending` (هجرة مستقلة 20261213000001 — القيمة لا تُستخدم في معاملتها) في معاملة قصيرة، والإرسال خارجها، والإثبات لكل صف؛ `reclaimStuckSending` يعيد العالق بعد دقيقة؛ `Message-ID` ثابت لكل صف (`row.id@ehlo`).
+- [x] **تعقيم:** `scrubSentPayloads` يمسح `link/token/reset_token/invite_token` من الحمولة بعد الحالة النهائية (يبقى الباقي).
+- [x] **webBaseUrl:** `saveAnswer` و`recordEvent` صارا يستقبلانه (كان إشعار التسليم يخرج ناقص الدومين لو أُغلقت المحاولة من أيهما) — عبر المسارات.
+- اختبارات: 436/436 (11 بوجة الإقلاع، 2 sweepers الجديدة، 2 smtp الجديدة؛ اختبار المصادقة الحالي حُدّث بتخويل تطوير صريح — سلوك مقصود: الرفض صار الافتراضي).
+- ملاحظة تعارض مع المواصفات: لا شيء؛ كل المطلوب نُفذ.

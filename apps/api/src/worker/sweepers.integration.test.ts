@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { createPool } from "@qiyas/db";
 import { hashToken } from "@qiyas/core";
-import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue } from "./sweepers.js";
+import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue, reclaimStuckSending, scrubSentPayloads } from "./sweepers.js";
 
 /** اختبارات تكامل على قاعدة حقيقية بعد الهجرة؛ تعمل فقط إذا حُدِّد DATABASE_URL (كما في خط التكامل).
  * ملاحظة: الدعوة فريدة لكل (اختبار، بريد) فتستخدم كل بذرة بريدًا مختلفًا. */
@@ -124,6 +124,47 @@ describe.skipIf(!url)("العامل الخلفي على قاعدة حقيقية"
     const final = (await pool.query("SELECT status, attempt_count FROM email_log WHERE id = $1", [bad])).rows[0];
     expect(final.status).toBe("failed");
     expect(Number(final.attempt_count)).toBe(5);
+  });
+
+  it("المرحلة 1: يحجز بـsending ويعزل فشل الصف عن بقية الدفعة ويسترجع العالق بعد مهلة", async () => {
+    // صف عالق: حُجز بـsending ثم انقطع العامل — يعود للطابور بعد المهلة
+    const stuck = (
+      await pool.query("INSERT INTO email_log (company_id, to_email, template, status, payload, updated_at) VALUES ($1, $2, 'invitation', 'sending', $3::jsonb, now() - interval '5 minutes') RETURNING id", [ctx.company, "stuck@m0.test", JSON.stringify({ link: "https://stale/x" })])
+    ).rows[0].id;
+    const reclaimed = await reclaimStuckSending(pool);
+    expect(reclaimed).toBeGreaterThanOrEqual(1);
+    const stuckRow = (await pool.query("SELECT status FROM email_log WHERE id = $1", [stuck])).rows[0];
+    expect(stuckRow.status).toBe("queued");
+
+    // عزل الصف: صف يرمي لا يوقف البقية، والفاتل النهائي يُنبَّه عليه عبر onRowError
+    const alert: string[] = [];
+    const ok2 = (await pool.query("INSERT INTO email_log (company_id, to_email, template) VALUES ($1, $2, 'invitation') RETURNING id", [ctx.company, "ok2@m0.test"])).rows[0].id;
+    const bad2 = (await pool.query("INSERT INTO email_log (company_id, to_email, template, attempt_count) VALUES ($1, $2, 'invitation', 5) RETURNING id", [ctx.company, "bad2@m0.test"])).rows[0].id;
+    const result = await processEmailQueue(pool, async (row) => {
+      if (row.to_email === "bad2@m0.test") throw new Error("smtp 554");
+    }, (row, error, fatal) => {
+      if (fatal) alert.push(`${row.id}:${String((error as Error).message)}`);
+    });
+    expect(result.processed).toBeGreaterThanOrEqual(2);
+    expect(alert.some((a) => a.includes("smtp 554"))).toBe(true);
+    const ok2Row = (await pool.query("SELECT status FROM email_log WHERE id = $1", [ok2])).rows[0];
+    expect(ok2Row.status).toBe("sent");
+  });
+
+  it("المرحلة 1: يمسح الروابط والرموز من الحمولة بعد الحالة النهائية", async () => {
+    const withLink = (
+      await pool.query("INSERT INTO email_log (company_id, to_email, template, payload, status) VALUES ($1, $2, 'invitation', $3, 'sent') RETURNING id", [ctx.company, "scrub@m0.test", JSON.stringify({ link: "https://app/reset?token=SECRET", token: "SECRET", note: "يبقى" })])
+    ).rows[0].id;
+    const failedWithToken = (
+      await pool.query("INSERT INTO email_log (company_id, to_email, template, payload, status) VALUES ($1, $2, 'invitation', $3, 'failed') RETURNING id", [ctx.company, "scrub2@m0.test", JSON.stringify({ invite_token: "SECRET2" })])
+    ).rows[0].id;
+    await scrubSentPayloads(pool);
+    const row = (await pool.query("SELECT payload FROM email_log WHERE id = $1", [withLink])).rows[0];
+    expect(row.payload.link).toBeUndefined();
+    expect(row.payload.token).toBeUndefined();
+    expect(row.payload.note).toBe("يبقى");
+    const row2 = (await pool.query("SELECT payload FROM email_log WHERE id = $1", [failedWithToken])).rows[0];
+    expect(row2.payload.invite_token).toBeUndefined();
   });
 
   afterAll(async () => {

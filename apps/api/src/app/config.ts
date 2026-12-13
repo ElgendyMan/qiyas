@@ -1,5 +1,7 @@
 /** إعداد التطبيق من متغيرات البيئة؛ كل قيمة لها افتراض واحد معروف حتى تعمل نسخة المطور بأقل إعداد. */
 export interface AppConfig {
+  /** بيئة التطبيق: development | staging | production — من APP_ENV لا NODE_ENV (ملف Docker يضبط NODE_ENV حتى في وضع المطور). */
+  appEnv: "development" | "staging" | "production";
   host: string;
   port: number;
   /** رابط القاعدة؛ إن غاب يعمل الخادم في وضع بلا قاعدة (الجاهزية تعيد 503). */
@@ -19,6 +21,8 @@ export interface AppConfig {
   smtpUser: string | undefined;
   smtpPass: string | undefined;
   smtpFrom: string;
+  /** اسم EHLO في مصافحة SMTP (المعرف في الرحلة) — من البيئة؛ الافتراضي اسم مضيف عام. */
+  smtpEhloName: string;
   /** سر توقيع الجلسات — إلزامي في الإنتاج، وقيمة تطوير معروفة خارجه. */
   jwtSecret: string;
   /** كوكي الجلسة Secure في الإنتاج فقط (خلف HTTPS). */
@@ -46,10 +50,27 @@ function trustProxyOf(value: string | undefined): boolean | string {
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  if (env.NODE_ENV === "production" && !env.JWT_SECRET) {
-    throw new Error("JWT_SECRET إلزامي في الإنتاج");
+  // APP_ENV هو المرجع (NODE_ENV يضبطه Dockerfile بـproduction دائمًا حتى في وضع المطور)
+  const appEnv = env.APP_ENV === "production" ? "production" : env.APP_ENV === "staging" ? "staging" : "development";
+  const isProduction = appEnv === "production";
+  // فحص إقلاع الإنتاج: كل ما يلي قاتل — لا يعمل الخادم بإعداد ناقص أو غير آمن
+  if (isProduction) {
+    if (env.EMAIL_PROVIDER === "smtp") {
+      if (!env.SMTP_HOST) throw new Error("APP_ENV=production وEMAIL_PROVIDER=smtp: SMTP_HOST إلزامي");
+    } else {
+      // مزودا التطوير لا يرسلان بريدًا حقيقيًا — غير مقبولين في الإنتاج
+      throw new Error("APP_ENV=production يستلزم EMAIL_PROVIDER=smtp (providers المسموحة في الإنتاج)");
+    }
+    const jwt = env.JWT_SECRET ?? "";
+    if (!jwt || jwt.length < 32 || /^(dev|qiyas|test|change|insecure|placeholder)/i.test(jwt) || jwt.includes("change-me") || jwt === "live-site-secret") {
+      throw new Error("APP_ENV=production: JWT_SECRET ضعيف أو افتراضي أو معروف — ضبط سرًا فريدًا طويلًا");
+    }
+    if (/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?/i.test((env.WEB_BASE_URL ?? "").trim()) || !env.WEB_BASE_URL) {
+      throw new Error("APP_ENV=production: WEB_BASE_URL إلزامي ولا يقبل localhost");
+    }
   }
   return {
+    appEnv,
     host: env.HOST ?? "0.0.0.0",
     port: int(env.PORT, 8080),
     databaseUrl: env.DATABASE_URL,
@@ -64,8 +85,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     smtpUser: env.SMTP_USER || undefined,
     smtpPass: env.SMTP_PASS || undefined,
     smtpFrom: env.SMTP_FROM ?? "قياس <no-reply@qiyas.app>",
+    smtpEhloName: env.SMTP_EHLO_NAME ?? "qiyas.local",
     jwtSecret: env.JWT_SECRET ?? "dev-insecure-secret-change-me",
-    cookieSecure: env.NODE_ENV === "production" || env.COOKIE_SECURE === "true",
+    cookieSecure: isProduction || appEnv === "staging" || env.COOKIE_SECURE === "true",
     storageDir: env.STORAGE_DIR ?? "./storage",
     webBaseUrl: env.WEB_BASE_URL ?? "http://localhost:5173",
     trustProxy: trustProxyOf(env.TRUST_PROXY),

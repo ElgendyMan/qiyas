@@ -648,9 +648,9 @@ export async function attemptState(pool: Pool, token: string, webBaseUrl = ""): 
   };
 }
 /** تسجيل إشارة جلسة (US-R7): بتوقيت الخادم؛ مغادرة التبويب تُعدّ وتُخزن أوقاتها، وخروج ملء الشاشة في الإشارات الأخرى. */
-export async function recordEvent(pool: Pool, token: string, type: AttemptEventTypeName): Promise<AttemptEventResponse> {
+export async function recordEvent(pool: Pool, token: string, type: AttemptEventTypeName, webBaseUrl = ""): Promise<AttemptEventResponse> {
   return withAttemptLock(pool, token, async (client, attempt) => {
-    if (attempt.status === "in_progress" && attempt.time_over) throw new TimedOut(await closeLocked(client, attempt, "system"));
+    if (attempt.status === "in_progress" && attempt.time_over) throw new TimedOut(await closeLocked(client, attempt, "system", webBaseUrl));
     if (attempt.status !== "in_progress") throw new DomainError(ERROR_CODES.ATTEMPT_CLOSED);
     // وقت الإشارة نص ISO بتوقيت UTC كما يُعاد للعميل، فيقرأه التقرير لاحقًا بلا تفسير
     const sql =
@@ -704,11 +704,11 @@ function answerValueOf(snapshot: GradeSnapshot, body: SaveAnswerRequest): { valu
  * حفظ إجابة (US-R6): متكرر الأثر بأمان — الإجابة نفسها مرتين صف واحد، وتغييرها يحدّثه.
  * أي طلب بعد انتهاء المهلة يُرفض بـ410 وتُغلق المحاولة تلقائيًا بما أُجيب (القاعدة 1)؛ وبعد إغلاقها 409.
  */
-export async function saveAnswer(pool: Pool, token: string, questionId: string, body: SaveAnswerRequest): Promise<SaveAnswerResponse> {
+export async function saveAnswer(pool: Pool, token: string, questionId: string, body: SaveAnswerRequest, webBaseUrl = ""): Promise<SaveAnswerResponse> {
   // سؤال خارج المحاولة — أو من شركة أخرى — مجهول: 404 بلا تفريق
   if (!UUID_PATTERN.test(questionId)) throw new DomainError(ERROR_CODES.NOT_FOUND);
   return withAttemptLock(pool, token, async (client, attempt) => {
-    if (attempt.status === "in_progress" && attempt.time_over) throw new TimedOut(await closeLocked(client, attempt, "system"));
+    if (attempt.status === "in_progress" && attempt.time_over) throw new TimedOut(await closeLocked(client, attempt, "system", webBaseUrl));
     if (attempt.status !== "in_progress") throw new DomainError(ERROR_CODES.ATTEMPT_CLOSED, undefined, CLOSED_ATTEMPT_MESSAGES);
     const question = (
       await client.query("SELECT id, snapshot FROM test_questions WHERE company_id = $1 AND id = $2 AND id = ANY($3::uuid[])", [

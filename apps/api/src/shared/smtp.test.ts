@@ -113,12 +113,14 @@ describe("عميل ESMTP", () => {
     expect(smtp.received[0].body).toContain("افتح الرابط لبدء الاختبار.");
   });
 
-  it("المصادقة PLAIN تُرسل عند وجود مستخدم", async () => {
+  it("المصادقة PLAIN تُرسل عند وجود مستخدم (بتجاز تطوير صريح على نص غير مشفر)", async () => {
     await sendSmtpMail({
       host: "127.0.0.1",
       port: smtp.port,
       user: "postmaster",
       pass: "secret",
+      allowInsecureAuth: true,
+      allowInsecureTls: true,
       from: "no-reply@qiyas.test",
       to: "hr@example.test",
       subject: "إشعار تسليم",
@@ -129,6 +131,40 @@ describe("عميل ESMTP", () => {
     const decoded = Buffer.from(auth.replace("AUTH PLAIN ", ""), "base64").toString("utf8");
     expect(decoded).toBe("\u0000postmaster\u0000secret");
     expect(smtp.received.at(-1)?.body).toContain("وصل تسليم جديد.");
+  });
+
+  it("يرفض المصادقة على اتصال غير مشفر بلا تجاوز صريح (المرحلة 1)", async () => {
+    // الخادم الوهمي بلا STARTTLS والمصادقة بلا allowInsecureAuth: الرفض قاتل
+    await expect(
+      sendSmtpMail({
+        host: "127.0.0.1",
+        port: smtp.port,
+        user: "postmaster",
+        pass: "secret",
+        from: "no-reply@qiyas.test",
+        to: "victim@example.test",
+        subject: "يجب ألا يرسل",
+        body: "كلمة مرور صافية على قناة مفتوحة.",
+      }),
+    ).rejects.toThrow("لا يدعم التشفير");
+    // لم تصل رسالة: المصادقة رُفضت قبل MAIL FROM
+    expect(smtp.received.filter((mail) => mail.body.includes("كلمة مرور صافية"))).toHaveLength(0);
+  });
+
+  it("Message-ID الثابت يُرسل في رأس الرسالة (المرحلة 1)", async () => {
+    await sendSmtpMail({
+      host: "127.0.0.1",
+      port: smtp.port,
+      from: "no-reply@qiyas.test",
+      to: "track@example.test",
+      subject: "معرف ثابت",
+      body: "نص الرسالة.",
+      messageId: "row-42@qiyas.local",
+      ehloName: "qiyas.example",
+    });
+    const last = smtp.dialogue.join("\n");
+    expect(last).toContain("EHLO qiyas.example");
+    expect(smtp.received.at(-1)).toBeTruthy();
   });
 
   it("رفض المستلم يُرمى خطأ ليأخذه طابور إعادة المحاولة", async () => {

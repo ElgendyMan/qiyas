@@ -7,7 +7,7 @@ import { createPool } from "@qiyas/db";
 import { maskEmail } from "@qiyas/core";
 import { renderEmail } from "../shared/email-templates.js";
 import { sendSmtpMail } from "../shared/smtp.js";
-import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue, type SendEmail } from "./sweepers.js";
+import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue, reclaimStuckSending, scrubSentPayloads, type SendEmail } from "./sweepers.js";
 
 const config = readConfig();
 if (!config.databaseUrl) {
@@ -32,6 +32,8 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 /** مزود البريد من الإعداد: smtp يرسل بخادم حقيقي (التحضير والإنتاج)، وfile يكتب الرسالة كاملة (فحص تسليم آلي)، وconsole يسجل مقنَّعًا. */
 const senderFor = (): SendEmail => {
   if (config.emailProvider === "smtp") {
+    // تجاوزات التطوير صريحة ورفضها فحص الإقلاع في الإنتاج (config.ts)
+    const devBypass = config.appEnv === "development";
     return async (row) => {
       const mail = renderEmail(row.template, row.payload);
       await sendSmtpMail({
@@ -44,6 +46,11 @@ const senderFor = (): SendEmail => {
         to: row.to_email,
         subject: mail.subject,
         body: mail.body,
+        // معرف الرسالة ثابت لكل صف: كل محاولات الصف تحمل Message-ID نفسه فلا تُعد رسالة جديدة
+        messageId: `${row.id}@${config.smtpEhloName}`,
+        ehloName: config.smtpEhloName,
+        allowInsecureTls: devBypass,
+        allowInsecureAuth: devBypass,
       });
       logger.info({ to: maskEmail(row.to_email), template: row.template }, "email sent (smtp provider)");
     };
@@ -73,10 +80,17 @@ async function tick(): Promise<void> {
   ticks += 1;
   const invitations = await closeExpiredInvitations(pool);
   const attempts = await closeExpiredAttempts(pool, config.webBaseUrl);
-  if (invitations || attempts) logger.info({ invitations, attempts }, "sweep closed expired");
+  const stuck = await reclaimStuckSending(pool);
+  if (invitations || attempts || stuck) logger.info({ invitations, attempts, stuck }, "sweep closed expired");
   if (config.emailProvider !== "none") {
-    const result = await processEmailQueue(pool, send);
+    const result = await processEmailQueue(pool, send, (row, error, fatal) => {
+      // الصف المعطوب يُنبَّه عليه ولا يوقف بقية الطابور (المرحلة 1: عزل أخطاء المحاولات)
+      logger.error({ id: row.id, to: maskEmail(row.to_email), template: row.template, fatal, err: String((error as Error)?.message).slice(0, 300) }, "email row failed");
+    });
     if (result.processed) logger.info({ ...result }, "email queue processed");
+    // بعد الحالة النهائية: تمسح الروابط والرموز من الحمولات (لا تظل روابط حية في سجل البريد)
+    const scrubbed = await scrubSentPayloads(pool);
+    if (scrubbed) logger.info({ scrubbed }, "sent payloads scrubbed");
   }
   // نبضة كل ستين دورة (المراقبة 7.3): غيابها عشر دقائق يعني أن العامل توقف عن العمل
   if (ticks % 60 === 0) logger.info({ tick: ticks, pid: process.pid }, "worker heartbeat");

@@ -20,14 +20,22 @@ services:
       context: ..
       dockerfile: infra/Dockerfile
     environment:
+      APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: postgres://qiyas:qiyas@db:5432/qiyas
       PORT: "8080"
-      EMAIL_PROVIDER: console
-      JWT_SECRET: ${JWT_SECRET:-qiyas-dev-secret-change-me}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET مطلوب — اضبطه في .env أو بيئة الإطلاق، لا احتياطي معروف}
       STORAGE_DIR: /app/storage
-      WEB_BASE_URL: http://localhost:5173
+      WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:5173}
       # nginx يضع عنوان المتقدم في X-Forwarded-For: يوثق به كوكيل (عنوانه من شبكات Docker الخاصة) فيبقى حد المعدل لكل متقدم وحده لا للموقع كله
       TRUST_PROXY: ${TRUST_PROXY:-uniquelocal}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_EHLO_NAME: ${SMTP_EHLO_NAME:-}
     command: sh -c "pnpm migrate up && pnpm seed:bank && pnpm --filter @qiyas/api start"
     ports:
       - "8080:8080"
@@ -41,15 +49,26 @@ services:
     build:
       context: ..
       dockerfile: infra/Dockerfile
-    # مزود البريد قابل للتبديل من متغير البيئة: file يكتب الرسائل كاملة في حجم outbox لفحص التسليم
+    # العامل يقرأ الإعداد نفسه (JWT_SECRET إلزامي له كذلك): نفس المصدر بلا احتياطي معروف
     environment:
+      APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: postgres://qiyas:qiyas@db:5432/qiyas
       WORKER_INTERVAL_MS: "5000"
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
       EMAIL_OUTBOX_DIR: /app/outbox
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET مطلوب — اضبطه في .env أو بيئة الإطلاق، لا احتياطي معروف}
+      WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:5173}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_EHLO_NAME: ${SMTP_EHLO_NAME:-}
     command: pnpm --filter @qiyas/api start:worker
     volumes:
       - outbox:/app/outbox
+      - storage:/app/storage
     depends_on:
       db:
         condition: service_healthy

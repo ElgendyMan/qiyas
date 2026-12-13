@@ -42,7 +42,7 @@ export const attemptRoutes: FastifyPluginAsync<AttemptRoutesOptions> = async (ap
 
   // حفظ إجابة (US-R6): متكرر الأثر بأمان، ولكل اختيار نداء — حد أوسع له وحده
   app.put("/attempts/:token/answers/:questionId", { schema: saveAnswerSchema, config: { rateLimit: { max: 240, timeWindow: "1 minute" } } }, async (request): Promise<SaveAnswerResponse> =>
-    saveAnswer(app.pgPool!, token(request), (request.params as { questionId: string }).questionId, request.body as SaveAnswerRequest),
+    saveAnswer(app.pgPool!, token(request), (request.params as { questionId: string }).questionId, request.body as SaveAnswerRequest, options.webBaseUrl),
   );
 
   // التسليم النهائي (US-R8): مصحح لاختبار موضوعي، وإلا بانتظار مراجعة المقالات (القاعدة 6)
@@ -53,6 +53,6 @@ export const attemptRoutes: FastifyPluginAsync<AttemptRoutesOptions> = async (ap
   // إشارات الجلسة كثيرة بطبيعتها: حد أوسع من حد المنصة العام لهذا المسار وحده
   app.post("/attempts/:token/events", { schema: attemptEventSchema, config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (request, reply) => {
     reply.status(201);
-    return recordEvent(app.pgPool!, token(request), (request.body as { type: AttemptEventTypeName }).type) as Promise<AttemptEventResponse>;
+    return recordEvent(app.pgPool!, token(request), (request.body as { type: AttemptEventTypeName }).type, options.webBaseUrl) as Promise<AttemptEventResponse>;
   });
 };
