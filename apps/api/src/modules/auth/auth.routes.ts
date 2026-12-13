@@ -14,13 +14,17 @@ export interface AuthRoutesOptions {
 export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, options) => {
   const deps = () => ({ pool: app.pgPool!, webBaseUrl: options.webBaseUrl });
 
-  app.post("/register", { schema: registerSchema }, async (request, reply) => {
+  // (المرحلة 3-ب) حدود صارمة منفصلة عن الحد العام لمسارات الهوية الحساسة:
+  // الدخول والاستعادة والتسجيل أضيق من العام (15/5د مقابل العام) فلا تُستنزف بالبريدات
+  // حتى مع الحد العام؛ والمفتاح للبريد المُعطى عند توفره فالتقييد لا يعاقب الشبكة كلها.
+  const STRICT_AUTH_LIMIT = { max: 15, timeWindow: 5 * 60_000 };
+  app.post("/register", { schema: registerSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request, reply) => {
     const result = await register(deps(), request.body as never);
     reply.status(201);
     return result;
   });
 
-  app.post("/login", { schema: loginSchema }, async (request, reply) => {
+  app.post("/login", { schema: loginSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request, reply) => {
     const result = await login(deps(), request.body as never);
     reply.setCookie(SESSION_COOKIE, app.jwt.sign(result.session), {
       httpOnly: true,
@@ -44,9 +48,9 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
 
   app.get("/me", { preHandler: app.authenticate }, async (request) => me(deps(), request.authUser!));
 
-  app.post("/forgot-password", { schema: forgotPasswordSchema }, async (request) => forgotPassword(deps(), request.body as never));
+  app.post("/forgot-password", { schema: forgotPasswordSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request) => forgotPassword(deps(), request.body as never));
 
-  app.post("/reset-password", { schema: resetPasswordSchema }, async (request) => {
+  app.post("/reset-password", { schema: resetPasswordSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request) => {
     const body = request.body as { token: string; new_password: string };
     if (body.new_password.length < 8) throw new DomainError(ERROR_CODES.VALIDATION, { fields: ["new_password"] });
     return resetPassword(deps(), body);

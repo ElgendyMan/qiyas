@@ -35,7 +35,7 @@ function isUniqueViolation(error: unknown): boolean {
 export async function register(deps: AuthDeps, input: RegisterRequest): Promise<RegisterResponse> {
   const email = input.email.trim().toLowerCase();
   const companyName = input.company_name.trim();
-  const passwordHash = hashPassword(input.password);
+  const passwordHash = await hashPassword(input.password);
   const client = await deps.pool.connect();
   try {
     await client.query("BEGIN");
@@ -49,6 +49,12 @@ export async function register(deps: AuthDeps, input: RegisterRequest): Promise<
         if (isUniqueViolation(error)) continue;
         throw error;
       }
+    }
+    // (المرحلة 3-ج) نفدت محاولات الـslug؟ slug طويل عشوائي إضافي بدل الفشل:
+    // احتمال تصادمه معدوم فيكتمل التسجيل بدل 500.
+    if (!companyId) {
+      const row = (await client.query("INSERT INTO companies (name, slug) VALUES ($1, $2) RETURNING id", [companyName, `company-${randomBytes(8).toString("hex")}`])).rows[0];
+      companyId = row.id;
     }
     const owner = (await client.query(
       `INSERT INTO staff_users (company_id, email, name, role, status, password_hash)
@@ -88,7 +94,7 @@ export async function login(deps: AuthDeps, input: LoginRequest, now: Date = new
   );
   const user = found.rows[0];
   if (!user) {
-    verifyPassword(input.password, DUMMY_HASH);
+    await verifyPassword(input.password, DUMMY_HASH);
     throw new DomainError(ERROR_CODES.INVALID_CREDENTIALS);
   }
   const windowStartedAt = user.failed_login_window_started_at ? new Date(user.failed_login_window_started_at) : null;
@@ -97,7 +103,7 @@ export async function login(deps: AuthDeps, input: LoginRequest, now: Date = new
     const wait = retryAfterSec(failures, windowStartedAt!, now);
     if (wait > 0) throw new DomainError(ERROR_CODES.LOGIN_DELAYED, { retryAfterSec: wait });
   }
-  const passwordOk = verifyPassword(input.password, user.password_hash);
+  const passwordOk = await verifyPassword(input.password, user.password_hash);
   if (!passwordOk || user.status === "invited") {
     await deps.pool.query("UPDATE staff_users SET failed_login_count = $2, failed_login_window_started_at = $3 WHERE id = $1", [user.id, failures + 1, now]);
     throw new DomainError(ERROR_CODES.INVALID_CREDENTIALS);
@@ -154,7 +160,7 @@ export async function resetPassword(deps: AuthDeps, input: { token: string; new_
         SET password_hash = $2, reset_token_hash = NULL, reset_expires_at = NULL,
             session_version = session_version + 1, updated_at = now()
       WHERE id = $1 AND reset_expires_at > now() RETURNING id`,
-    [user.id, hashPassword(input.new_password)],
+    [user.id, await hashPassword(input.new_password)],
   );
   if (!updated.rows[0]) throw new DomainError(ERROR_CODES.LINK_EXPIRED);
   await audit(deps.pool, { companyId: user.company_id, actorType: "staff", actorId: user.id, action: "password.reset", entity: "staff_users", entityId: user.id });
@@ -170,7 +176,7 @@ export async function acceptInvite(deps: AuthDeps, input: AcceptInviteRequest): 
     `UPDATE staff_users
         SET password_hash = $2, name = $3, status = 'active', invite_token_hash = NULL, invite_expires_at = NULL, updated_at = now()
       WHERE id = $1 AND invite_expires_at > now() RETURNING id`,
-    [user.id, hashPassword(input.password), displayName],
+    [user.id, await hashPassword(input.password), displayName],
   );
   if (!updated.rows[0]) throw new DomainError(ERROR_CODES.LINK_EXPIRED);
   await audit(deps.pool, { companyId: user.company_id, actorType: "staff", actorId: user.id, action: "member.invite_accept", entity: "staff_users", entityId: user.id });

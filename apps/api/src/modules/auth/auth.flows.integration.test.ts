@@ -271,4 +271,14 @@ describe.skipIf(!url)("حلقة الهوية: تسجيل وتفعيل ودخول
     const me = (await app.inject({ method: "GET", url: "/api/auth/me", headers: ownerJar.header() })).json();
     expect((await app.inject({ method: "PATCH", url: `/api/users/${me.user_id}`, headers: ownerJar.header(), payload: { status: "disabled" } })).statusCode).toBe(403);
   });
+
+  it("(المرحلة 3-ب) حد صارم منفصل للدخول: 16 محاولة فاشلة في 5 دقائق توقف بالـ429 (15/5د)", async () => {
+    // 15 محاولة فاشلة تمر (بريد وهمي) ثم السادسة عشرة تُحظر بالحد الصارم
+    for (let i = 0; i < 15; i++) {
+      await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "nobody@x.test", password: "wrong-1" } });
+    }
+    const blocked = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "nobody@x.test", password: "wrong-2" } });
+    expect(blocked.statusCode, blocked.body).toBe(429);
+    expect(blocked.json().error.code).toBe("RATE_LIMITED");
+  });
 });
