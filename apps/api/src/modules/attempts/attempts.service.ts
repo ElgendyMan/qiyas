@@ -160,7 +160,19 @@ async function loadEntry(db: Db, token: string, lock: boolean, resumer: string |
 
 /** (المرحلة 2) مدخل عام لمسارات كود التأكيد: يقرأ سياق الرابط (شركة واسمها) بلا قفل ولا كشف متقدم —
  * الرمز غير الصحيح أو الموقوف يرمي رد الباب المغلق نفسه لذاك المسار. */
-export async function loadEntryPublic(pool: Pool, tokenValue: string): Promise<{ companyId: string; company: { name: string } }> {
+export async function loadEntryPublic(pool: Pool, tokenValue: string, email?: string): Promise<{ companyId: string; company: { name: string } }> {
+  // (المرحلة 2) باب مغلق (إيقاف/انتهاء/استنفاد) وبريد له محاولة جارية من الرابط نفسه:
+  // يسمح طلبُ الكود — الاستئناف يمر من التأكيد كالبداية الجديدة تمامًا.
+  if (email) {
+    const hash = hashToken(tokenValue);
+    const link = (await pool.query("SELECT company_id, test_id, id, is_paused, (expires_at <= now()) AS time_over FROM test_links WHERE token_hash = $1", [hash])).rows[0];
+    if (link) {
+      const resumable = await resumableFromLink(pool, link, email);
+      if (resumable) {
+        return { companyId: link.company_id, company: { name: (await pool.query("SELECT name FROM companies WHERE id = $1", [link.company_id])).rows[0].name } };
+      }
+    }
+  }
   const entry = await loadEntry(pool, tokenValue, false);
   return { companyId: entry.companyId, company: { name: entry.company.name } };
 }
@@ -382,6 +394,9 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
       ).rows[0];
       candidateId = upsert.id;
     }
+    const resumable = await runningAttempt(client, entry.companyId, candidateId, test.id);
+    // من دخل من رابط مغلق فلا طريق له إلا استكمال جاريه؛ وما عداه يعود إلى الرسالة المهذبة
+    if (!resumable && entry.closed) throw closed(entry.closed, entry.company, test, entry.via);
 
     // (المرحلة 2) الرابط العام: تذكرة تأكيد البريد إلزامية للبدء والاستكمال —
     // تُستهلك هنا فورًا داخل معاملة البدء (لمرة واحدة لا تصلح لبدء ثانٍ).
@@ -397,9 +412,6 @@ export async function startAttempt(pool: Pool, body: StartAttemptRequest): Promi
       }
     }
 
-    const resumable = await runningAttempt(client, entry.companyId, candidateId, test.id);
-    // من دخل من رابط مغلق فلا طريق له إلا استكمال جاريه؛ وما عداه يعود إلى الرسالة المهذبة
-    if (!resumable && entry.closed) throw closed(entry.closed, entry.company, test, entry.via);
     if (resumable) {
       // استكمال بمتقدّم جارٍ: لا محاولة جديدة ولا استهلاك للاستخدام؛ الرمز القديم يبطل
       const attemptToken = generateToken();

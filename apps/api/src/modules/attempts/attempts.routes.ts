@@ -37,7 +37,7 @@ export const attemptRoutes: FastifyPluginAsync<AttemptRoutesOptions> = async (ap
   // (المرحلة 2) كود تأكيد بريد الرابط العام: الطلب والتحقق — حدود صارمة لكل منهما
   app.post("/apply/:token/confirm-code", { config: { rateLimit: { max: 120, timeWindow: "1 hour" } } }, async (request): Promise<ConfirmCodeResponse> => {
     const body = (request.body ?? {}) as { candidate_email?: string };
-    const entry = await loadEntryPublic(app.pgPool!, token(request));
+    const entry = await loadEntryPublic(app.pgPool!, token(request), String((request.body as { candidate_email?: string } | null)?.candidate_email ?? ""));
     return requestConfirmCode(
       {
         pool: app.pgPool!,
@@ -60,7 +60,7 @@ export const attemptRoutes: FastifyPluginAsync<AttemptRoutesOptions> = async (ap
 
   app.post("/apply/:token/verify-code", { config: { rateLimit: { max: 240, timeWindow: "1 hour" } } }, async (request): Promise<VerifyConfirmCodeResponse> => {
     const body = (request.body ?? {}) as { candidate_email?: string; code?: string };
-    const entry = await loadEntryPublic(app.pgPool!, token(request));
+    const entry = await loadEntryPublic(app.pgPool!, token(request), String((request.body as { candidate_email?: string } | null)?.candidate_email ?? ""));
     return verifyConfirmCode({ pool: app.pgPool! }, {
       companyId: entry.companyId,
       email: String(body.candidate_email ?? ""),

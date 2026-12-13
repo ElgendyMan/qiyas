@@ -42,13 +42,28 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
     ((await app.inject({ method: "GET", url: `/api/tests/${testId}/links`, headers: h })).json() as LinkSummary[]);
   const patch = (id: string, body: Loose, h: Headers = headers()) => app.inject({ method: "PATCH", url: `/api/links/${id}`, headers: h, payload: body });
   const intro = (token: string) => app.inject({ method: "GET", url: `/api/apply/${token}` });
-  /** محاولة بدء من رابط عام بمتقدم. */
-  const startVia = (token: string, email: string, locale: "ar" | "en" = "ar") =>
-    app.inject({
+  /** (المرحلة 2) تأكيد بريد رابط عام: طلب كود → قراءته من الطابور → تذكرة البدء. */
+  const confirmTicket = async (token: string, email: string): Promise<string> => {
+    const req = await app.inject({ method: "POST", url: `/api/apply/${token}/confirm-code`, payload: { candidate_email: email } });
+    expect(req.statusCode, req.body).toBe(200);
+    const row = (await pool().query(
+      "SELECT payload->>'code' AS code FROM email_log WHERE to_email = $1 AND template = 'confirm-code' ORDER BY created_at DESC LIMIT 1",
+      [email],
+    )).rows[0];
+    const ver = await app.inject({ method: "POST", url: `/api/apply/${token}/verify-code`, payload: { candidate_email: email, code: row?.code } });
+    expect(ver.statusCode, ver.body).toBe(200);
+    return (ver.json() as { ticket: string }).ticket;
+  };
+  /** محاولة بدء من رابط عام بمتقدم — بعد تأكيد بريده (المرحلة 2).
+   * بلا تأكيد (raw=true): للباب المغلق أصلًا — الرفض يسبق التأكيد فلا يُهدر شيء. */
+  const startVia = async (token: string, email: string, locale: "ar" | "en" = "ar", raw = false) => {
+    const ticket = raw ? null : await confirmTicket(token, email);
+    return app.inject({
       method: "POST",
       url: "/api/attempts/start",
-      payload: { public_link_token: token, candidate_name: "متقدم", candidate_email: email, consent: true, locale },
+      payload: { public_link_token: token, candidate_name: "متقدم", candidate_email: email, consent: true, locale, confirm_ticket: ticket },
     });
+  };
   const future = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
   const linkRow = async (id: string) => (await pool().query("SELECT uses_count, max_uses, is_paused FROM test_links WHERE id = $1", [id])).rows[0];
   const attemptsOfTest = async (testId: string) =>
@@ -216,7 +231,7 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
     expect(error.message_en).not.toMatch(TECHNICAL);
 
     // ولا يبدأ محاولة جديدة ولا يمر بخطوة التعرف
-    expectError(await startVia(token, `cap-c-${stamp}@example.com`), 409, "LINK_EXHAUSTED");
+    expectError(await startVia(token, `cap-c-${stamp}@example.com`, "ar", true), 409, "LINK_EXHAUSTED");
     const identity = await app.inject({ method: "POST", url: `/api/apply/${token}/identity`, payload: { candidate_name: "متقدم ثالث", candidate_email: `cap-c-${stamp}@example.com` } });
     expectError(identity, 409, "LINK_EXHAUSTED");
     expect(await linkRow(link.id)).toMatchObject({ uses_count: 2, max_uses: 2 });
@@ -253,7 +268,7 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
     expect((await list(pauseTest.id))[0]).toMatchObject({ is_paused: true, state: "paused" });
 
     // ولا تبدأ محاولة جديدة ولا يمر أحد بخطوة التعرف
-    expectError(await startVia(token, `pause-a-${stamp}@example.com`), 409, "LINK_PAUSED");
+    expectError(await startVia(token, `pause-a-${stamp}@example.com`, "ar", true), 409, "LINK_PAUSED");
     expectError(
       await app.inject({ method: "POST", url: `/api/apply/${token}/identity`, payload: { candidate_name: "متقدم", candidate_email: `pause-b-${stamp}@example.com` } }),
       409,
@@ -281,7 +296,7 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
     const again = await startVia(token, `pause-c-${stamp}@example.com`);
     expect(again.statusCode, again.body).toBe(200);
     expect(again.json()).toMatchObject({ attempt_no: 1, resumed: true });
-    expectError(await startVia(token, `pause-d-${stamp}@example.com`), 409, "LINK_PAUSED");
+    expectError(await startVia(token, `pause-d-${stamp}@example.com`, "ar", true), 409, "LINK_PAUSED");
     expect(await linkRow(link.id)).toMatchObject({ uses_count: 1 });
     expect(await attemptsOfTest(pauseTest.id)).toBe(1);
 
@@ -318,7 +333,7 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
     expect(error.message_ar).toMatch(/تواصل مع الشركة المرسلة/);
     expect(error.message_en).toMatch(/has expired/);
     expect(error.message_ar).not.toMatch(TECHNICAL);
-    expectError(await startVia(token, `late-${stamp}@example.com`), 410, "LINK_EXPIRED");
+    expectError(await startVia(token, `late-${stamp}@example.com`, "ar", true), 410, "LINK_EXPIRED");
     expect(await attemptsOfTest(expiryTest.id)).toBe(1);
 
     // من بدأ قبل الانتهاء يستكمل محاولته الجارية
@@ -343,7 +358,7 @@ describe.skipIf(!url)("الروابط العامة: السقف والانتها�
     expect(error.message_ar).toMatch(/تواصل مع الشركة/);
     expect(error.message_en).toMatch(/no longer available/i);
     expect(error.message_ar).not.toMatch(TECHNICAL);
-    expectError(await startVia(tokenOfLink(link.url), `gone-${stamp}@example.com`), 410, "LINK_EXPIRED");
+    expectError(await startVia(tokenOfLink(link.url), `gone-${stamp}@example.com`, "ar", true), 410, "LINK_EXPIRED");
     // الرابط يبقى في قائمة الإدارة بحالته الأخيرة، ولا يُستأنف
     expect(await list(goneTest.id)).toHaveLength(1);
     expectError(await patch(link.id, { is_paused: false }), 409, "TEST_STATE_INVALID");

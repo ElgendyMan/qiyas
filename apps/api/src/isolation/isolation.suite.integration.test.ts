@@ -419,10 +419,18 @@ describe.skipIf(!url)("مجموعة اختبار العزل عبر المستأ�
       });
       expect(spoof.statusCode, spoof.body).toBe(400);
       // شركة مرسلة في الطلب لا تُقرأ: المحاولة تتبع رمز الرابط لا ما يزعمه المرسل
+      // (المرحلة 2) بداية الرابط العام تمر بتأكيد البريد: كود → تذكرة → بدء (بلا company_id: محاولة انتحال مستأجر مرفوضة بالفعل)
+      const isoEmail = `iso-public-${stamp}@iso.test`;
+      const codeReq = await app.inject({ method: "POST", url: `/api/apply/${linkB.token}/confirm-code`, payload: { candidate_email: isoEmail } });
+      expect(codeReq.statusCode, codeReq.body).toBe(200);
+      const codeRow = (await pool().query("SELECT payload->>'code' AS code FROM email_log WHERE to_email = $1 AND template = 'confirm-code' ORDER BY created_at DESC LIMIT 1", [isoEmail])).rows[0];
+      const verify = await app.inject({ method: "POST", url: `/api/apply/${linkB.token}/verify-code`, payload: { candidate_email: isoEmail, code: codeRow?.code } });
+      expect(verify.statusCode, verify.body).toBe(200);
+      const ticket = (verify.json() as { ticket: string }).ticket;
       const started = await app.inject({
         method: "POST",
         url: "/api/attempts/start",
-        payload: { public_link_token: linkB.token, candidate_email: `iso-public-${stamp}@iso.test`, consent: true, locale: "ar", company_id: companyAId, confirm_ticket: "iso-probe-not-a-real-ticket" },
+        payload: { public_link_token: linkB.token, candidate_email: isoEmail, consent: true, locale: "ar", confirm_ticket: ticket },
       });
       expect(started.statusCode, started.body).toBe(201);
       const owners = (await pool().query("SELECT count(DISTINCT company_id)::int AS n FROM attempts WHERE test_id = $1", [sharedB.id])).rows[0].n;
