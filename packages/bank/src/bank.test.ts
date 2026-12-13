@@ -39,6 +39,29 @@ describe("بنك الأسئلة", () => {
     }
   });
 
+  it("(المرحلة 2f) أطوال خيارات السؤال متقاربة: لا يفضّل طولٌ الإجابة الصحيحة", () => {
+    // أطوال الخيارات داخل السؤال الواحد متقاربة (فارق ≤ 15 حرفًا عربيًا):
+    // لا يبقى خيار صحيح «الأطول بوضوح» — بصمة إجابة تُزال من البنك.
+    for (const item of BANK_QUESTIONS) {
+      const opts = item.shape.options;
+      if (!opts || opts.length < 2) continue;
+      const lens = opts.map((o) => (o.text_ar ?? "").length);
+      const spread = Math.max(...lens) - Math.min(...lens);
+      expect(spread, `${item.key}: فارق أطوال الخيارات ${spread}`).toBeLessThanOrEqual(15);
+    }
+  });
+
+  it("(المرحلة 2f) الحد الأدنى للنجاح في القوالب ≥ 35%: عتبة واقعية تُميّز المطلوب", () => {
+    // كل قالب وظيفة يحدد عتبة ≥ 35%: أقل من ذلك يعني عشوائية تمرير (25% للخيارات الأربعة)
+    for (const [tplId, tpl] of Object.entries(JOB_TEMPLATES)) {
+      const threshold =
+        (tpl as { pass_threshold_pct?: number }).pass_threshold_pct ??
+        jobTemplateSummaries().find((summary) => summary.id === tplId)?.pass_threshold_pct;
+      expect(threshold, `قالب ${tplId}`).toBeGreaterThanOrEqual(35);
+      expect(threshold).toBeLessThanOrEqual(90);
+    }
+  });
+
   it("معرفات UUIDv5 ثابتة: إعادة الحساب تعطي المعرف نفسه", () => {
     const sample = BANK_QUESTIONS[0];
     expect(sample.id).toBe(bankQuestionId(sample.key));
