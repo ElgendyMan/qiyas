@@ -144,8 +144,8 @@ export async function forgotPassword(deps: AuthDeps, input: ForgotPasswordReques
     );
     await deps.pool.query(
       "INSERT INTO email_log (company_id, to_email, template, payload) VALUES ($1, $2, 'password-reset', $3)",
-      // توجيه الواجهة بالهاش: الصفحة والرمز في جزء الرابط (webUrl) وإلا فتح الرابط صفحة الدخول بلا رمز
-      [user.company_id, email, JSON.stringify({ link: webUrl(deps.webBaseUrl, `/reset?token=${token}`) })],
+      // (المرحلة 3/6) الرمز في fragment مستقل داخل الهاش (#/reset#token=…): أدوات تتبع الروابط تفصل الـquery فلا يُسجَّل الرمزط صفحة الدخول بلا رمز
+      [user.company_id, email, JSON.stringify({ link: webUrl(deps.webBaseUrl, `/reset#token=${token}`) })],
     );
   }
   return { status: "ok" };

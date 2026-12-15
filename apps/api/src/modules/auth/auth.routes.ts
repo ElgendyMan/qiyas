@@ -11,6 +11,8 @@ export interface AuthRoutesOptions {
 }
 
 /** مسارات الهوية العامة (المواصفات 6): كل الخطأ يعود بالصيغة الموحدة. */
+import type { FastifyRequest } from "fastify";
+
 export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, options) => {
   const deps = () => ({ pool: app.pgPool!, webBaseUrl: options.webBaseUrl });
 
@@ -18,13 +20,20 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
   // الدخول والاستعادة والتسجيل أضيق من العام (15/5د مقابل العام) فلا تُستنزف بالبريدات
   // حتى مع الحد العام؛ والمفتاح للبريد المُعطى عند توفره فالتقييد لا يعاقب الشبكة كلها.
   const STRICT_AUTH_LIMIT = { max: 15, timeWindow: 5 * 60_000 };
-  app.post("/register", { schema: registerSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request, reply) => {
+  // مفتاح التقييد بالبريد المُعطى: هجوم بريدٍ واحد يُحدّ بذاته دون تعطيل بقية المستخدمين
+  // في الاختبار الحي (بلا بريد) يبقى المفتاح العام آمنًا.
+  const keyGenerator = (request: FastifyRequest) => {
+    const body = request.body as { email?: unknown } | undefined;
+    const email = typeof body?.email === "string" && body.email.includes("@") ? body.email.toLowerCase() : "";
+    return email || request.ip; // بلا بريد: المفتاح الافتراضي (IP)
+  };
+  app.post("/register", { schema: registerSchema, config: { rateLimit: { ...STRICT_AUTH_LIMIT, keyGenerator } } }, async (request, reply) => {
     const result = await register(deps(), request.body as never);
     reply.status(201);
     return result;
   });
 
-  app.post("/login", { schema: loginSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request, reply) => {
+  app.post("/login", { schema: loginSchema, config: { rateLimit: { ...STRICT_AUTH_LIMIT, keyGenerator } } }, async (request, reply) => {
     const result = await login(deps(), request.body as never);
     reply.setCookie(SESSION_COOKIE, app.jwt.sign(result.session), {
       httpOnly: true,
@@ -48,9 +57,9 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
 
   app.get("/me", { preHandler: app.authenticate }, async (request) => me(deps(), request.authUser!));
 
-  app.post("/forgot-password", { schema: forgotPasswordSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request) => forgotPassword(deps(), request.body as never));
+  app.post("/forgot-password", { schema: forgotPasswordSchema, config: { rateLimit: { ...STRICT_AUTH_LIMIT, keyGenerator } } }, async (request) => forgotPassword(deps(), request.body as never));
 
-  app.post("/reset-password", { schema: resetPasswordSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request) => {
+  app.post("/reset-password", { schema: resetPasswordSchema, config: { rateLimit: { ...STRICT_AUTH_LIMIT, keyGenerator } } }, async (request) => {
     const body = request.body as { token: string; new_password: string };
     if (body.new_password.length < 8) throw new DomainError(ERROR_CODES.VALIDATION, { fields: ["new_password"] });
     return resetPassword(deps(), body);

@@ -139,7 +139,7 @@ export async function submit(form: HTMLFormElement | null): Promise<void> {
 /** (المرحلة 6) انتظار حل الاستيراد الكسول: عنصر الانتظار «جارٍ التحميل» يختفي
  * بعد اكتمال حزمة الصفحة — تُستدعى تلقائيًا داخل tick فتفحص الاختبارات المحتوى الفعلي. */
 async function awaitLazy(host: HTMLElement | null) {
-  for (let i = 0; i < 20 && host?.textContent?.includes("جارٍ التحميل"); i++) {
+  for (let i = 0; i < 20 && (host ?? document.body).textContent?.includes("جارٍ التحميل"); i++) {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
@@ -150,8 +150,7 @@ export async function tick(ms = 0): Promise<void> {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
-  const host = roots.at(-1)?._internalRoot?.containerInfo as HTMLElement | null;
-  await awaitLazy(host);
+  await awaitLazy(null);
 }
 
 export function buttonNamed(host: HTMLElement, name: string): HTMLButtonElement {

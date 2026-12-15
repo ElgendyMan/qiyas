@@ -9,8 +9,14 @@ export interface Route {
 export function useHashRoute(defaultPath = "/login"): Route {
   const parse = (): Route => {
     const raw = window.location.hash.slice(1) || defaultPath;
-    const [path, search = ""] = raw.split("?");
-    return { path, query: new URLSearchParams(search) };
+    // (المرحلة 3/6) الرموز تصل في fragment ثانٍ (#/reset#token=…): تجمع مع الـquery
+    // للتوافق مع الروابط القديمة (/reset?token=…) — القراءة من الموضعين.
+    const [head, tail = ""] = raw.split("#");
+    const [path, search = ""] = head.split("?");
+    const fragQuery = tail.includes("=") ? tail : "";
+    const merged = new URLSearchParams(search);
+    for (const [key, value] of new URLSearchParams(fragQuery)) merged.set(key, value);
+    return { path, query: merged };
   };
   const [route, setRoute] = useState<Route>(parse);
   useEffect(() => {
