@@ -69,6 +69,14 @@ export async function render(ui: ReactNode, lang: Lang = "ar") {
   await act(async () => {
     root.render(<I18nProvider>{ui}</I18nProvider>);
   });
+  // (المرحلة 6) الصفحات تُحمّل كسولًا: انتظار حل الاستيراد الديناميكي داخل act
+  // (حتى 20 دورة قصيرة) فتفحص الاختبارات المحتوى الفعلي لا عنصر الانتظار.
+  for (let i = 0; i < 20; i++) {
+    if (!host.textContent?.includes("جارٍ التحميل")) break;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
   // unmount صريح لاختبار ما يفعله المكوّن عند مغادرة الصفحة (ثم تنظيف ما بعد الاختبار لا يكرر شيئًا)
   return { host, errors, unmount: () => act(async () => root.unmount()) };
 }
@@ -128,10 +136,22 @@ export async function submit(form: HTMLFormElement | null): Promise<void> {
 }
 
 /** مهلة حقيقية: تُنفّذ المؤثرات والوعود المعلّقة قبل التأكيد. */
+/** (المرحلة 6) انتظار حل الاستيراد الكسول: عنصر الانتظار «جارٍ التحميل» يختفي
+ * بعد اكتمال حزمة الصفحة — تُستدعى تلقائيًا داخل tick فتفحص الاختبارات المحتوى الفعلي. */
+async function awaitLazy(host: HTMLElement | null) {
+  for (let i = 0; i < 20 && host?.textContent?.includes("جارٍ التحميل"); i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+}
+
 export async function tick(ms = 0): Promise<void> {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
+  const host = roots.at(-1)?._internalRoot?.containerInfo as HTMLElement | null;
+  await awaitLazy(host);
 }
 
 export function buttonNamed(host: HTMLElement, name: string): HTMLButtonElement {

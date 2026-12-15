@@ -37,6 +37,10 @@ function walk(dir, out = []) {
 const CALL = /\bt\(\s*(["'`])([^"'`]+)\1/g;
 /** ما يقع داخل نداء t(…) من نصوص بين علامات مثل t(cond ? "a.on" : "a.off") يُحسب مستخدمًا أيضًا. */
 const INNER = /\bt\([^\n]*?\)/g;
+/** (المرحلة 6) خرائط KVP من مفتاح محلي إلى مفتاح ترجمة (LOCAL_ISSUES ونحوها): قيمة نصية تشبه مفتاح ترجمة (قسم.section) داخل كائن/خريطة تُحسب استخدامًا — المفتاح لا يُقرأ مباشرة بـt() بل تُحمل قيمته عند الحاجة فتفادى الأداة كشفه. النمطان: قيمة بعد نقطتين، وقيمة تتبع فاصلة/قوس إغلاق. */
+const MAPPED = /:\s*["']([a-z][\w]*(?:\.[\w]+)+)["']/g;
+/** (المرحلة 6) قوالب ديناميكية t(`قسم.${…}`) فيها علامات اقتباس داخلية تُفشل نمط النداء العادي — بادئتها تُلقط هنا. */
+const TEMPLATE_PREFIX = /\bt\(`([^`$]+)\$\{/g;
 const QUOTED = /(["'`])([a-z][\w]*(?:\.[\w]+)+)\1/g;
 const used = new Set();
 const dynamic = new Set();
@@ -45,11 +49,18 @@ for (const file of walk(src)) {
   for (const [, , text] of source.matchAll(CALL)) {
     if (text.includes("${")) dynamic.add(text.slice(0, text.indexOf("${")));
     else used.add(text);
-  }
+   }
   for (const [call] of source.matchAll(INNER)) {
     if (!call.includes("?")) continue;
     for (const [, , key] of call.matchAll(QUOTED)) used.add(key);
   }
+  for (const [, key] of source.matchAll(MAPPED)) used.add(key);
+  for (const [, prefix] of source.matchAll(TEMPLATE_PREFIX)) dynamic.add(prefix);
+}
+
+/** (المرحلة 6) ما يُحسب استخدامًا من خرائط KVP يُقيّد بما هو مفتاح قاموس فعلي: أسماء مثل qiyas.lang (ملفات تعريف) لا تُخطئ الفحص. */
+for (const key of [...used]) {
+  if (!dicts.ar.has(key)) used.delete(key);
 }
 
 const empty = Object.keys(dicts).flatMap((lang) =>

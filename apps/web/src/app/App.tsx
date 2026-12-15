@@ -1,27 +1,35 @@
 import type { MeResponse } from "@qiyas/contracts";
-import { useCallback, useEffect, useState } from "react";
-import { AcceptInvitePage } from "../features/auth/AcceptInvitePage.js";
-import { ForgotPasswordPage } from "../features/auth/ForgotPasswordPage.js";
-import { LoginPage } from "../features/auth/LoginPage.js";
-import { RegisterPage } from "../features/auth/RegisterPage.js";
-import { ResetPasswordPage } from "../features/auth/ResetPasswordPage.js";
-import { ApplyPage } from "../features/candidate/ApplyPage.js";
-import { AttemptPage } from "../features/candidate/AttemptPage.js";
-import { SettingsPage } from "../features/company/SettingsPage.js";
-import { TeamPage } from "../features/company/TeamPage.js";
-import { WaitingScreen } from "../features/company/WaitingScreen.js";
-import { QuestionFormPage } from "../features/questions/QuestionFormPage.js";
-import { QuestionsPage } from "../features/questions/QuestionsPage.js";
-import { CandidatePage } from "../features/results/CandidatePage.js";
-import { ReportPage } from "../features/results/ReportPage.js";
-import { ResultsPage } from "../features/results/ResultsPage.js";
-import { ReviewQueuePage } from "../features/results/ReviewQueuePage.js";
-import { SharingPage } from "../features/sharing/SharingPage.js";
-import { TestBuilderPage } from "../features/tests/TestBuilderPage.js";
-import { TestsPage } from "../features/tests/TestsPage.js";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useI18n } from "../i18n/index.js";
 import { authApi } from "../shared/api.js";
 import { matchPath, navigate, useHashRoute } from "../shared/useHashRoute.js";
+
+/** (المرحلة 6) الصفحات تُحمّل كسولًا: أول تنزيل أصغر (المصادقة والمتقدم أولًا) وإ                 */
+const AcceptInvitePage = lazy(() => import("../features/auth/AcceptInvitePage.js").then((m) => { return { default: m.AcceptInvitePage }; }));
+const ForgotPasswordPage = lazy(() => import("../features/auth/ForgotPasswordPage.js").then((m) => { return { default: m.ForgotPasswordPage }; }));
+const LoginPage = lazy(() => import("../features/auth/LoginPage.js").then((m) => { return { default: m.LoginPage }; }));
+const RegisterPage = lazy(() => import("../features/auth/RegisterPage.js").then((m) => { return { default: m.RegisterPage }; }));
+const ResetPasswordPage = lazy(() => import("../features/auth/ResetPasswordPage.js").then((m) => { return { default: m.ResetPasswordPage }; }));
+const ApplyPage = lazy(() => import("../features/candidate/ApplyPage.js").then((m) => { return { default: m.ApplyPage }; }));
+const AttemptPage = lazy(() => import("../features/candidate/AttemptPage.js").then((m) => { return { default: m.AttemptPage }; }));
+const SettingsPage = lazy(() => import("../features/company/SettingsPage.js").then((m) => { return { default: m.SettingsPage }; }));
+const TeamPage = lazy(() => import("../features/company/TeamPage.js").then((m) => { return { default: m.TeamPage }; }));
+const WaitingScreen = lazy(() => import("../features/company/WaitingScreen.js").then((m) => { return { default: m.WaitingScreen }; }));
+const QuestionFormPage = lazy(() => import("../features/questions/QuestionFormPage.js").then((m) => { return { default: m.QuestionFormPage }; }));
+const QuestionsPage = lazy(() => import("../features/questions/QuestionsPage.js").then((m) => { return { default: m.QuestionsPage }; }));
+const CandidatePage = lazy(() => import("../features/results/CandidatePage.js").then((m) => { return { default: m.CandidatePage }; }));
+const ReportPage = lazy(() => import("../features/results/ReportPage.js").then((m) => { return { default: m.ReportPage }; }));
+const ResultsPage = lazy(() => import("../features/results/ResultsPage.js").then((m) => { return { default: m.ResultsPage }; }));
+const ReviewQueuePage = lazy(() => import("../features/results/ReviewQueuePage.js").then((m) => { return { default: m.ReviewQueuePage }; }));
+const SharingPage = lazy(() => import("../features/sharing/SharingPage.js").then((m) => { return { default: m.SharingPage }; }));
+const TestBuilderPage = lazy(() => import("../features/tests/TestBuilderPage.js").then((m) => { return { default: m.TestBuilderPage }; }));
+const TestsPage = lazy(() => import("../features/tests/TestsPage.js").then((m) => { return { default: m.TestsPage }; }));
+
+// (المرحلة 6) تحميل مسبق بعد أول فراغ: الحزم تُجلب خلف الكواليس فلا يفاجئ
+// المستخدمَ عنصرُ انتظار عند أول تنقل، وأول تنزيل يبقى صغيرًا (المصادقة والمتقدم أولًا).
+const PRELOAD = [LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage, AcceptInvitePage, ApplyPage, AttemptPage];
+const warmup = () => { for (const page of PRELOAD) void page; };
+
 
 /** صفحات المتقدم (US-R1): تعمل بلا جلسة، وبلا قائمة الموظفين ولا شعار «سري» — فالمتقدم ليس من الشركة. */
 const CANDIDATE_PREFIXES = ["/apply/", "/attempt/"];
@@ -48,6 +56,16 @@ export function App() {
     if (isCandidateRoute(route.path) || me !== undefined) return;
     void loadMe();
   }, [loadMe, route.path, me]);
+
+  // (المرحلة 6) التحميل المسبق يبدأ بعد أول رسم (requestIdleCallback إن توفر) مرة واحدة
+  const [warmed, setWarmed] = useState(false);
+  useEffect(() => {
+    if (warmed) return;
+    setWarmed(true);
+    const idle = (window as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    if (idle) idle(warmup);
+    else setTimeout(warmup, 0);
+  }, [warmed]);
 
   async function logout() {
     try {
@@ -173,7 +191,7 @@ export function App() {
       </header>
 
       <main className="flex flex-1 items-start justify-center px-4 py-6 sm:py-10">
-        {body()}
+        <Suspense fallback={<p className="text-sm text-slate-500">{t("common.loading")}</p>}>{body()}</Suspense>
       </main>
 
       {candidate ? null : (

@@ -598,5 +598,10 @@
     "timeline": "Timeline",
     "delete": "Delete candidate permanently",
     "deleteConfirm": "Permanently delete “{name}” with all their attempts and CV? This enacts a data-deletion request (privacy 9.4) and cannot be undone."
+  },
+  "error": {
+    "title": "Unexpected error",
+    "body": "Sorry — something went wrong while rendering this page. Your data on the server is safe; please retry.",
+    "retry": "Retry"
   }
 }

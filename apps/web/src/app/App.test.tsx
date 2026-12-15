@@ -36,6 +36,12 @@ async function open(path: string) {
     window.location.hash = path;
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
+  // (المرحلة 6) التنقل يحمّل صفحة كسولة: انتظار حل حزمتها قبل فحص المحتوى
+  for (let i = 0; i < 20 && document.body.textContent?.includes("جارٍ التحميل"); i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
 }
 
 describe("صفحات المتقدم بلا جلسة (US-R1)", () => {
