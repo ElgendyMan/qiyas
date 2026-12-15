@@ -14,10 +14,11 @@ import { navigate } from "../../shared/useHashRoute.js";
 import { closedDetails, optionText, startBody, stepOf } from "./candidate-logic.js";
 
 const PRIMARY = "rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50";
+const SECONDARY = "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50";
 const BUTTON = "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";
 const CARD = "space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6";
 /** مسارات الشاشة بعد معرفة الداخل: نموذج الموافقة، السؤال التجريبي، ثم شاشة «الأسئلة الحقيقية تبدأ الآن» والبدء جارٍ. */
-type Phase = "form" | "trial" | "starting";
+type Phase = "form" | "code" | "trial" | "starting";
 
 /** اسم الشركة ولوجوها واسم الوظيفة قبل طلب أي بيانات (US-C10). */
 function CompanyHeader({ name, logoUrl, jobTitle }: { name: string; logoUrl: string | null; jobTitle: string }) {
@@ -93,6 +94,10 @@ export function ApplyPage({ token }: { token: string }) {
   const [identityError, setIdentityError] = useState<unknown>(null);
   const [consent, setConsent] = useState(false);
   const [phase, setPhase] = useState<Phase>("form");
+  // (المرحلة 7) كود التأكيد: القيمة المكتوبة، ورسالة «أُرسل»، وخطؤه المستقل
+  const [codeValue, setCodeValue] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const [codeError, setCodeError] = useState<unknown>(null);
   const [trialChoice, setTrialChoice] = useState<string | null>(null);
   const [trialTried, setTrialTried] = useState(false);
   const [startError, setStartError] = useState<unknown>(null);
@@ -128,6 +133,8 @@ export function ApplyPage({ token }: { token: string }) {
   const via = intro?.via ?? "public_link";
 
   const identityNotes = useMemo(() => fieldNotes(identityError, lang, t("common.invalidValue")), [identityError, lang, t]);
+  const codeNotes = useMemo(() => fieldNotes(codeError, lang, t("common.invalidValue")), [codeError, lang, t]);
+  const codeBanner = bannerFor(codeError, codeNotes, (field) => field === "code" || field === "candidate_email", t("common.fixFields"), (field) => field);
   const identityBanner = bannerFor(identityError, identityNotes, (field) => field === "candidate_name" || field === "candidate_email", t("common.fixFields"), (field) => field);
   const identityFieldError = (field: "candidate_name" | "candidate_email") => identityNotes.find((note) => note.field === field)?.text;
 
@@ -142,9 +149,41 @@ export function ApplyPage({ token }: { token: string }) {
       setIdentity(found);
       setConsent(false);
       setStartError(null);
-      setPhase("form");
+      // (المرحلة 7) كشف صفري قبل التأكيد: لا عدادات ولا اسم — شاشة كود التأكيد فقط
+      setPhase(found.confirmation_required ? "code" : "form");
+      if (found.confirmation_required) void sendCode(email.trim());
     } catch (caught) {
       setIdentityError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** (المرحلة 7) طلب كود التأكيد: أول إرسال تلقائي بعد التعرف، و«إعادة الإرسال» بعده.
+   * ضمن مهلة 30 ث يُعاد نفس الكود (resent_after_sec من الخادم) فلا تُستنزف حدود البريد. */
+  async function sendCode(candidateEmail: string) {
+    setCodeError(null);
+    setCodeSent(true);
+    try {
+      await candidateApi.requestCode(token, { public_link_token: token, candidate_email: candidateEmail });
+    } catch (caught) {
+      setCodeError(caught);
+    }
+  }
+
+  /** التحقق من الكود: عند القبول تُعاد هوية كاملة (بلا confirmation_required) فتُخزن وتُكمل الخطوات. */
+  async function confirmCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const candidateEmail = (step?.candidate?.email ?? email).trim();
+    setCodeError(null);
+    setBusy(true);
+    try {
+      await candidateApi.verifyCode(token, { public_link_token: token, candidate_email: candidateEmail, code: codeValue.trim() });
+      const found = await candidateApi.identity(token, { candidate_name: typedName.current, candidate_email: candidateEmail });
+      setIdentity(found);
+      setPhase("form");
+    } catch (caught) {
+      setCodeError(caught);
     } finally {
       setBusy(false);
     }
@@ -226,6 +265,23 @@ export function ApplyPage({ token }: { token: string }) {
       <div className="w-full max-w-3xl space-y-5">
         <CompanyHeader name={intro.company.name} logoUrl={intro.company.logo_url} jobTitle={jobTitle} />
         <IntroDetails intro={intro} t={t} lang={lang} />
+        {(phase === "code" && identity?.confirmation_required) || phase === "code" ? (
+          <section className={CARD}>
+            <h3 className="font-bold">{t("apply.codeTitle")}</h3>
+            <p className="text-sm text-slate-500">{t("apply.codeBody")}</p>
+            {codeSent ? <p className="text-sm text-green-700">{t("apply.codeSent")}</p> : null}
+            <form onSubmit={confirmCode} className="space-y-4">
+              <Field label={t("apply.f_code")} value={codeValue} maxLength={6} inputMode="numeric" autoComplete="one-time-code" dir="ltr" onChange={(event) => setCodeValue(event.target.value)} />
+              <ErrorBanner text={codeBanner?.text} />
+              <button type="submit" disabled={busy} className={PRIMARY}>
+                {t("apply.codeVerify")}
+              </button>
+              <button type="button" disabled={busy} onClick={() => void sendCode(email.trim())} className={SECONDARY}>
+                {t("apply.codeResend")}
+              </button>
+            </form>
+          </section>
+        ) : null}
         <section className={CARD}>
           <h3 className="font-bold">{t("apply.identityTitle")}</h3>
           <p className="text-sm text-slate-500">{t("apply.identityBody")}</p>

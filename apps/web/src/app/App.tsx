@@ -1,14 +1,15 @@
 import type { MeResponse } from "@qiyas/contracts";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { LoginPage } from "../features/auth/LoginPage.js";
+import { RegisterPage } from "../features/auth/RegisterPage.js";
 import { useI18n } from "../i18n/index.js";
 import { authApi } from "../shared/api.js";
 import { matchPath, navigate, useHashRoute } from "../shared/useHashRoute.js";
 
-/** (المرحلة 6) الصفحات تُحمّل كسولًا: أول تنزيل أصغر (المصادقة والمتقدم أولًا) وإ                 */
 const AcceptInvitePage = lazy(() => import("../features/auth/AcceptInvitePage.js").then((m) => { return { default: m.AcceptInvitePage }; }));
 const ForgotPasswordPage = lazy(() => import("../features/auth/ForgotPasswordPage.js").then((m) => { return { default: m.ForgotPasswordPage }; }));
-const LoginPage = lazy(() => import("../features/auth/LoginPage.js").then((m) => { return { default: m.LoginPage }; }));
-const RegisterPage = lazy(() => import("../features/auth/RegisterPage.js").then((m) => { return { default: m.RegisterPage }; }));
+
+
 const ResetPasswordPage = lazy(() => import("../features/auth/ResetPasswordPage.js").then((m) => { return { default: m.ResetPasswordPage }; }));
 const ApplyPage = lazy(() => import("../features/candidate/ApplyPage.js").then((m) => { return { default: m.ApplyPage }; }));
 const AttemptPage = lazy(() => import("../features/candidate/AttemptPage.js").then((m) => { return { default: m.AttemptPage }; }));
@@ -27,7 +28,8 @@ const TestsPage = lazy(() => import("../features/tests/TestsPage.js").then((m) =
 
 // (المرحلة 6) تحميل مسبق بعد أول فراغ: الحزم تُجلب خلف الكواليس فلا يفاجئ
 // المستخدمَ عنصرُ انتظار عند أول تنقل، وأول تنزيل يبقى صغيرًا (المصادقة والمتقدم أولًا).
-const PRELOAD = [LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage, AcceptInvitePage, ApplyPage, AttemptPage];
+// المصادقة (دخول/تسجيل) صارت فورية أعلاه؛ الباقي يُحمّل خلف الكواليس
+const PRELOAD = [ForgotPasswordPage, ResetPasswordPage, AcceptInvitePage, ApplyPage, AttemptPage];
 const warmup = () => { for (const page of PRELOAD) void page; };
 
 

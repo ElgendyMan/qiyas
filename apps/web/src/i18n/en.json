@@ -427,7 +427,13 @@
     "f_email": "Email address",
     "resumeSubmit": "Continue the attempt",
     "loadFailed": "The page could not be loaded.",
-    "changeIdentity": "Not my details — edit them"
+    "changeIdentity": "Not my details — edit them",
+    "codeTitle": "Confirm your email",
+    "codeBody": "We sent a six-digit code to your email; enter it to prove ownership before starting the test. The code is valid for 10 minutes.",
+    "codeSent": "The code was sent to your email.",
+    "f_code": "Code",
+    "codeVerify": "Verify",
+    "codeResend": "Resend code"
   },
   "attempt": {
     "position": "Question {current} of {total}",

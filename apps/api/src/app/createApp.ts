@@ -118,6 +118,13 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     global: true,
     max: config.rateLimit.max,
     timeWindow: config.rateLimit.timeWindowMs,
+    // (كشفه e2e) keyGenerator بمستوى المسار يُتجاهل مع global:true — فالمفتاح العالمي
+    // هنا: مسارات الهوية تُقيد ببريد المستخدم (مبتغى الحد الصارم 15/5د) وما عداها بـIP.
+    keyGenerator: (request) => {
+      const body = request.body as { email?: unknown } | undefined;
+      const email = typeof body?.email === "string" && body.email.includes("@") ? body.email.toLowerCase() : "";
+      return email || request.ip;
+    },
     // الإضافة ترمي ما يعيده الباني؛ فيُعاد خطأ بالحالة والجسد الموحدين (المواصفات 6.1)
     errorResponseBuilder: (_request, context) =>
       new RateLimitedError(errorBody(ERROR_CODES.RATE_LIMITED, { retryAfterSec: Math.ceil(Number(context.ttl) / 1000) })),

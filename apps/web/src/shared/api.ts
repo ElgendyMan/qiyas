@@ -49,6 +49,9 @@ import type {
   UpdateCompanyRequest,
   UpdateLinkRequest,
   UpdateTestRequest,
+RequestConfirmCodeRequest,
+  VerifyConfirmCodeRequest,
+  ConfirmCodeResponse,
 } from "@qiyas/contracts";
 import { toQuery } from "./query.js";
 
@@ -147,6 +150,11 @@ export const candidateApi = {
   apply: (token: string) => api<ApplyIntro>(`/apply/${encodeURIComponent(token)}`),
   identity: (token: string, json: ApplyIdentityRequest) => api<ApplyIdentity>(`/apply/${encodeURIComponent(token)}/identity`, { json }),
   start: (json: StartAttemptRequest) => api<StartAttemptResponse>("/attempts/start", { json }),
+  // (المرحلة 7) كود تأكيد الرابط العام: طلب كود جديد والتحقق منه (المساران العامان بحدود معدل)
+  requestCode: (token: string, json: RequestConfirmCodeRequest) =>
+    api<ConfirmCodeResponse>(`/apply/${encodeURIComponent(token)}/confirm-code`, { json }),
+  verifyCode: (token: string, json: VerifyConfirmCodeRequest) =>
+    api<ConfirmCodeResponse>(`/apply/${encodeURIComponent(token)}/verify-code`, { json }),
   attempt: (token: string) => api<AttemptState>(`/attempts/${encodeURIComponent(token)}`),
   // إشارة الجلسة: keepalive لما يُرسل لحظة مغادرة الصفحة أو إغلاقها
   event: (token: string, type: AttemptEventTypeName, options?: { keepalive?: boolean }) =>
