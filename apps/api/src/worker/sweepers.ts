@@ -49,11 +49,11 @@ export async function reclaimStuckSending(pool: Pool, stuckMinutes = SENDING_STU
   return result.rowCount ?? 0;
 }
 
-/** بعد الحالة النهائية تمسح الروابط والرموز من الحمولة: لا يبقى رابط دعوة/استعادة صالحًا في سجل البريد. */
+/** بعد الحالة النهائية تمسح الروابط والرموز وكود تأكيد البريد من الحمولة: لا يبقى سر صالح (أو كود مكشوف) في سجل البريد. */
 export async function scrubSentPayloads(pool: Pool): Promise<number> {
   const result = await pool.query(
-    `UPDATE email_log SET payload = payload - 'link' - 'token' - 'reset_token' - 'invite_token', updated_at = now()
-      WHERE status IN ('sent', 'failed') AND (payload ? 'link' OR payload ? 'token' OR payload ? 'reset_token' OR payload ? 'invite_token')`,
+    `UPDATE email_log SET payload = payload - 'link' - 'token' - 'reset_token' - 'invite_token' - 'code', updated_at = now()
+      WHERE status IN ('sent', 'failed') AND (payload ? 'link' OR payload ? 'token' OR payload ? 'reset_token' OR payload ? 'invite_token' OR payload ? 'code')`,
   );
   return result.rowCount ?? 0;
 }

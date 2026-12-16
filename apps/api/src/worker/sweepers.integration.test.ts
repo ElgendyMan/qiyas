@@ -158,6 +158,10 @@ describe.skipIf(!url)("العامل الخلفي على قاعدة حقيقية"
     const failedWithToken = (
       await pool.query("INSERT INTO email_log (company_id, to_email, template, payload, status) VALUES ($1, $2, 'invitation', $3, 'failed') RETURNING id", [ctx.company, "scrub2@m0.test", JSON.stringify({ invite_token: "SECRET2" })])
     ).rows[0].id;
+    // كود تأكيد البريد (المرحلة 2) يُمسح كذلك بعد الإرسال: صيغته المكشوفة لا تبقى في سجل البريد (الخادم يحفظ بصمته وحدها)
+    const sentCode = (
+      await pool.query("INSERT INTO email_log (company_id, to_email, template, payload, status) VALUES ($1, $2, 'confirm-code', $3, 'sent') RETURNING id", [ctx.company, "scrub3@m0.test", JSON.stringify({ code: "482913", company_name: "شركة" })])
+    ).rows[0].id;
     await scrubSentPayloads(pool);
     const row = (await pool.query("SELECT payload FROM email_log WHERE id = $1", [withLink])).rows[0];
     expect(row.payload.link).toBeUndefined();
@@ -165,6 +169,9 @@ describe.skipIf(!url)("العامل الخلفي على قاعدة حقيقية"
     expect(row.payload.note).toBe("يبقى");
     const row2 = (await pool.query("SELECT payload FROM email_log WHERE id = $1", [failedWithToken])).rows[0];
     expect(row2.payload.invite_token).toBeUndefined();
+    const row3 = (await pool.query("SELECT payload FROM email_log WHERE id = $1", [sentCode])).rows[0];
+    expect(row3.payload.code).toBeUndefined();
+    expect(row3.payload.company_name).toBe("شركة");
   });
 
   afterAll(async () => {

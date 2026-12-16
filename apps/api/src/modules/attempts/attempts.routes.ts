@@ -24,6 +24,11 @@ export interface AttemptRoutesOptions {
   webBaseUrl: string;
 }
 
+/** نداءات المحاولة بالرمز كثيرة بطبيعتها: حفظ لكل اختيار، وقراءة حالة عند فتح المحاولة وكل 30 ثانية، وتسليم —
+ *  حد أوسع لها لكل عنوان من حد المنصة (30/د)؛ (س6، كشفه e2e) القراءة والتسليم كانا في حد المنصة،
+ *  وكل متقدم يقرأ الحالة مرتين في الدقيقة فكل من خلف شبكة واحدة يُغلقون على بعضهم. */
+const WIDE_ATTEMPT_LIMIT = { max: 240, timeWindow: "1 minute" };
+
 export const attemptRoutes: FastifyPluginAsync<AttemptRoutesOptions> = async (app, options) => {
   const token = (request: { params?: unknown }) => (request.params as { token: string }).token;
 
@@ -76,15 +81,19 @@ export const attemptRoutes: FastifyPluginAsync<AttemptRoutesOptions> = async (ap
     return result.body;
   });
 
-  app.get("/attempts/:token", async (request): Promise<AttemptState> => attemptState(app.pgPool!, token(request), options.webBaseUrl));
+  // قراءة حالة المحاولة الجارية/المسلَّمة (US-R5): الحد الأوسع للمسارات كثيرة النداء
+  app.get("/attempts/:token", { config: { rateLimit: WIDE_ATTEMPT_LIMIT } }, async (request): Promise<AttemptState> =>
+    attemptState(app.pgPool!, token(request), options.webBaseUrl),
+  );
 
-  // حفظ إجابة (US-R6): متكرر الأثر بأمان، ولكل اختيار نداء — حد أوسع له وحده
-  app.put("/attempts/:token/answers/:questionId", { schema: saveAnswerSchema, config: { rateLimit: { max: 240, timeWindow: "1 minute" } } }, async (request): Promise<SaveAnswerResponse> =>
+  // حفظ إجابة (US-R6): متكرر الأثر بأمان، ولكل اختيار نداء — الحد الأوسع نفسه
+  app.put("/attempts/:token/answers/:questionId", { schema: saveAnswerSchema, config: { rateLimit: WIDE_ATTEMPT_LIMIT } }, async (request): Promise<SaveAnswerResponse> =>
     saveAnswer(app.pgPool!, token(request), (request.params as { questionId: string }).questionId, request.body as SaveAnswerRequest, options.webBaseUrl),
   );
 
-  // التسليم النهائي (US-R8): مصحح لاختبار موضوعي، وإلا بانتظار مراجعة المقالات (القاعدة 6)
-  app.post("/attempts/:token/submit", { schema: submitAttemptSchema }, async (request): Promise<SubmitAttemptResponse> =>
+  // التسليم النهائي (US-R8): مصحح لاختبار موضوعي، وإلا بانتظار مراجعة المقالات (القاعدة 6) —
+  // مرة لكل محاولة، وغرفة متقدمين قد تسلّم في الدقيقة نفسها من عنوان واحد: الحد الأوسع نفسه
+  app.post("/attempts/:token/submit", { schema: submitAttemptSchema, config: { rateLimit: WIDE_ATTEMPT_LIMIT } }, async (request): Promise<SubmitAttemptResponse> =>
     submitAttempt(app.pgPool!, token(request), options.webBaseUrl),
   );
 

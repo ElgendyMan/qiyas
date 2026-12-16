@@ -19,8 +19,10 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
   // حتى مع الحد العام؛ والمفتاح للبريد المُعطى عند توفره فالتقييد لا يعاقب الشبكة كلها.
   // (e2e كشفت) الحد الصارم 15/5د لكل بريد؛ في التطوير تُكرَّر دورات دخول الآلي
   // من البريد نفسه فتستنزف الحد — التطوير يتسع (30) والإنتاج يبقى صارمًا (15).
+  // (س6) الخطاف في preValidation لا onRequest: الجسد يُقرأ قبله فيرى مولّد المفتاح بريد الطلب فيصير الحد
+  // لكل بريد فعلًا؛ في onRequest لا جسد بعد فكان المفتاح العنوان (16 بريدًا من عنوان واحد كان السادس عشرة يُرفض).
   const devRelaxed = process.env.APP_ENV === "development";
-  const STRICT_AUTH_LIMIT = { max: devRelaxed ? 30 : 15, timeWindow: 5 * 60_000 };
+  const STRICT_AUTH_LIMIT = { max: devRelaxed ? 30 : 15, timeWindow: 5 * 60_000, hook: "preValidation" } as const;
   app.post("/register", { schema: registerSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request, reply) => {
     const result = await register(deps(), request.body as never);
     reply.status(201);

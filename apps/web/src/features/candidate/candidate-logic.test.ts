@@ -1,7 +1,7 @@
 import type { ApplyIdentity, ApplyIntro, AttemptQuestion } from "@qiyas/contracts";
 import { describe, expect, it } from "vitest";
 import { ApiClientError } from "../../shared/api.js";
-import { charsLeft, closedDetails, entryOfSaved, essayTextOf, formatCountdown, isAnswered, optionMark, optionText, questionText, remainingMs, saveBodyOf, startBody, stepOf } from "./candidate-logic.js";
+import { charsLeft, closedDetails, confirmRequired, entryOfSaved, essayTextOf, formatCountdown, isAnswered, optionMark, optionText, questionText, remainingMs, saveBodyOf, startBody, stepOf } from "./candidate-logic.js";
 
 const STEP = { candidate: { name: "Sara", email: "sara@x.com" }, attempts: { used: 1, allowed: 3, remaining: 2 }, inProgress: false, trialNeeded: false };
 
@@ -48,6 +48,28 @@ describe("جسم البدء", () => {
     });
     // بلا اسم مكتوب (استكمال ببريد فقط): null لا اسم افتراضي من الواجهة
     expect(startBody("public_link", "link_token", STEP, "ar", null).candidate_name).toBeNull();
+  });
+
+  it("تذكرة تأكيد البريد (المرحلة 2): مع الرابط العام تُرسل بعد التحقق، وبلا تذكرة لا مفتاح لها؛ والدعوة لا تحتاجها", () => {
+    expect(startBody("public_link", "link_token", STEP, "ar", "Sara", "ctk_verified")).toEqual({ invitation_token: null, public_link_token: "link_token", candidate_name: "Sara", candidate_email: "sara@x.com", consent: true, locale: "ar", confirm_ticket: "ctk_verified" });
+    for (const without of [undefined, null, ""]) {
+      const body = startBody("public_link", "link_token", STEP, "ar", "Sara", without);
+      expect(body).toEqual({ invitation_token: null, public_link_token: "link_token", candidate_name: "Sara", candidate_email: "sara@x.com", consent: true, locale: "ar" });
+      expect("confirm_ticket" in body).toBe(false);
+    }
+    expect("confirm_ticket" in startBody("invitation", "inv_token", STEP, "ar", "Sara", "ctk_verified")).toBe(false);
+  });
+
+  it("رفض البدء لغياب تذكرة التأكيد: خطأ حقول باسم confirm_ticket — لا غيره من أخطاء الحقول ولا الأكواد الأخرى", () => {
+    const shape = (code: string, details: unknown) => new ApiClientError({ code, message_ar: "ع", message_en: "en", details });
+    expect(confirmRequired(shape("VALIDATION", { fields: ["confirm_ticket", "code"], field_errors: [{ field: "confirm_ticket", message_ar: "أكّد بريدك", message_en: "Confirm" }, { field: "code", message_ar: "أكّد بريدك", message_en: "Confirm" }] }))).toBe(true);
+    expect(confirmRequired(shape("VALIDATION", { fields: ["confirm_ticket"] }))).toBe(true);
+    // كود خاطئ في شاشة التحقق ليس رفض بدء
+    expect(confirmRequired(shape("VALIDATION", { fields: ["code"], field_errors: [{ field: "code", message_ar: "ع", message_en: "en" }] }))).toBe(false);
+    expect(confirmRequired(shape("VALIDATION", { fields: ["candidate_email"] }))).toBe(false);
+    expect(confirmRequired(shape("ATTEMPTS_EXCEEDED", { fields: ["confirm_ticket"] }))).toBe(false);
+    expect(confirmRequired(new Error("network"))).toBe(false);
+    expect(confirmRequired(null)).toBe(false);
   });
 });
 

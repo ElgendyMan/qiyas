@@ -6,3 +6,7 @@ coverage/
 .pgdata/
 .DS_Store
 storage/
+.e2e/
+# مخرجات Playwright (نتائج تشغيلة فاشلة وتقرير HTML): تُنتج في كل تشغيلة ولا تُحفظ في المستودع
+e2e/test-results/
+e2e/playwright-report/

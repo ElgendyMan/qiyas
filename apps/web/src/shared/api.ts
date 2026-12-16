@@ -10,6 +10,7 @@ import type {
   CandidateReport,
   CompanySettings,
   ComparisonRow,
+  ConfirmCodeResponse,
   CreatedLink,
   CreateLinkRequest,
   CreateTestRequest,
@@ -30,6 +31,7 @@ import type {
   QuestionShape,
   QuestionView,
   RegisterResponse,
+  RequestConfirmCodeRequest,
   ResendInvitationResponse,
   ReviewGradeResponse,
   ReviewQueueItem,
@@ -49,9 +51,8 @@ import type {
   UpdateCompanyRequest,
   UpdateLinkRequest,
   UpdateTestRequest,
-RequestConfirmCodeRequest,
   VerifyConfirmCodeRequest,
-  ConfirmCodeResponse,
+  VerifyConfirmCodeResponse,
 } from "@qiyas/contracts";
 import { toQuery } from "./query.js";
 
@@ -154,7 +155,7 @@ export const candidateApi = {
   requestCode: (token: string, json: RequestConfirmCodeRequest) =>
     api<ConfirmCodeResponse>(`/apply/${encodeURIComponent(token)}/confirm-code`, { json }),
   verifyCode: (token: string, json: VerifyConfirmCodeRequest) =>
-    api<ConfirmCodeResponse>(`/apply/${encodeURIComponent(token)}/verify-code`, { json }),
+    api<VerifyConfirmCodeResponse>(`/apply/${encodeURIComponent(token)}/verify-code`, { json }),
   attempt: (token: string) => api<AttemptState>(`/attempts/${encodeURIComponent(token)}`),
   // إشارة الجلسة: keepalive لما يُرسل لحظة مغادرة الصفحة أو إغلاقها
   event: (token: string, type: AttemptEventTypeName, options?: { keepalive?: boolean }) =>

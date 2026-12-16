@@ -431,6 +431,8 @@
     "codeTitle": "Confirm your email",
     "codeBody": "We sent a six-digit code to your email; enter it to prove ownership before starting the test. The code is valid for 10 minutes.",
     "codeSent": "The code was sent to your email.",
+    "codePending": "The previous code is still valid: it was sent less than {seconds} seconds ago. If it has not arrived, wait, then resend.",
+    "codeTo": "To email:",
     "f_code": "Code",
     "codeVerify": "Verify",
     "codeResend": "Resend code"

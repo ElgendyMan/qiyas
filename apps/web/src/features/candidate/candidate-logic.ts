@@ -1,6 +1,6 @@
 /** منطق صفحتي دخول المتقدم وأداء المحاولة (US-R1 إلى R3 وUS-R4 إلى R8 والقاعدة 1): جسم البدء، وبيانات الباب المغلق، والعد التنازلي، وإجابات المتقدم وحفظها. */
 import type { ApplyIdentity, ApplyIntro, AttemptQuestion, EntryClosedDetails, QuestionOption, SaveAnswerRequest, SavedAnswer, StartAttemptRequest } from "@qiyas/contracts";
-import { detailsOf } from "../../shared/errors.js";
+import { detailsOf, errorCode, fieldNotes } from "../../shared/errors.js";
 
 export interface CandidateStep {
   candidate: { name: string; email: string } | null;
@@ -21,10 +21,17 @@ export function stepOf(intro: ApplyIntro | null, identity: ApplyIdentity | null)
 /**
  * جسم البدء: مع الدعوة تُقرأ هوية المتقدم منها؛ ومع الرابط العام هي ما أدخله (اسمه المكتوب أو لا اسم).
  * الموافقة true دائمًا هنا: الزر لا يعمل إلا بعد تعليم مربعها (US-R2).
+ * (المرحلة 2) تذكرة تأكيد البريد تُستهلك عند البدء الجديد — بلا تذكرة لا يُرسل مفتاحها أصلًا؛
+ * والدعوة الشخصية والاستئناف لا يحتاجانها.
  */
-export function startBody(via: "invitation" | "public_link", token: string, step: CandidateStep, locale: "ar" | "en", typedName: string | null): StartAttemptRequest {
+export function startBody(via: "invitation" | "public_link", token: string, step: CandidateStep, locale: "ar" | "en", typedName: string | null, confirmTicket?: string | null): StartAttemptRequest {
   if (via === "invitation") return { invitation_token: token, public_link_token: null, consent: true, locale };
-  return { invitation_token: null, public_link_token: token, candidate_name: typedName, candidate_email: step.candidate?.email ?? "", consent: true, locale };
+  return { invitation_token: null, public_link_token: token, candidate_name: typedName, candidate_email: step.candidate?.email ?? "", consent: true, locale, ...(confirmTicket ? { confirm_ticket: confirmTicket } : {}) };
+}
+
+/** (المرحلة 2) رفض الخادم بدءًا جديدًا من الرابط العام لغياب تذكرة تأكيد صالحة: يُعرف بحقل confirm_ticket بين أخطاء الحقول. */
+export function confirmRequired(error: unknown): boolean {
+  return errorCode(error) === "VALIDATION" && fieldNotes(error, "ar", "").some((note) => note.field === "confirm_ticket");
 }
 
 const REASONS: readonly string[] = ["expired", "exhausted", "paused", "test_unavailable"];

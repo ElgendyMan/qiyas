@@ -17,9 +17,13 @@ import { testRoutes } from "../modules/tests/tests.routes.js";
 import { DomainError } from "../shared/domain-error.js";
 import { type AppConfig, readConfig } from "./config.js";
 import { buildLogger } from "./logger.js";
-import { authPlugin } from "./plugins/auth.js";
+import { authPlugin, SESSION_BUCKET_PREFIX, sessionBucketOf } from "./plugins/auth.js";
 import { dbPlugin } from "./plugins/db.js";
 import { healthRoutes } from "./routes/health.js";
+
+/** حد الجلسة الموثقة في الدقيقة: أوسع من حد العنوان العام — الموظف يتنقل بين الصفحات ويراجع التقارير
+ *  المتتابعة وكل تنقل بنداءات (وكل تحديث جلسة بنداء)، فحد المنصة 30/د عليه ضيق. الحد العام إن كان أوسع فهو المعتمد. */
+const SESSION_RATE_LIMIT_MAX = 240;
 
 export interface AppOptions {
   /** يتجاوز قيم البيئة (للاختبارات). */
@@ -116,14 +120,21 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
 
   await app.register(rateLimit, {
     global: true,
-    max: config.rateLimit.max,
+    // الحد ديناميكي على مفتاح الطلب: الجلسة الموثقة حدّها الأوسع وما عداها الحد العام
+    // (المسارات ذات حد خاص — الهوية والحفظ والإشارات — تستعيد رقمها من إعدادها فلا تمرّ هنا)
+    max: (_request, key) => (key.startsWith(SESSION_BUCKET_PREFIX) ? Math.max(SESSION_RATE_LIMIT_MAX, config.rateLimit.max) : config.rateLimit.max),
     timeWindow: config.rateLimit.timeWindowMs,
-    // (كشفه e2e) keyGenerator بمستوى المسار يُتجاهل مع global:true — فالمفتاح العالمي
-    // هنا: مسارات الهوية تُقيد ببريد المستخدم (مبتغى الحد الصارم 15/5د) وما عداها بـIP.
+    // (كشفه e2e) keyGenerator بمستوى المسار يُتجاهل مع global:true — فالمولّد العالمي هو الهدف:
+    // 1) مسارات الهوية ببريد الطلب (حدّها الصارم لكل بريد)؛ خطافها preValidation بعد قراءة الجسد،
+    //    أما خطاف المنصة العام فعلي onRequest حيث لا جسد بعد (س6: كان فرع البريد لا يعمل فكانت الهوية تُقيد بالعنوان).
+    // 2) الموظف ذو الجلسة موثقة التوقيع بجلسته لا بعنوانه (س6، كشفه e2e: 32 من نداءات دورة الموظف في
+    //    الحلقة الحية كانت تُحسب على العنوان مع نداءات دخول المتقدم فكان النداء 31 يُرفض)
+    //    — وفريق خلف شبكة واحدة لا يشارك حدًا واحدًا.
+    // 3) ما عدا ذلك بالعنوان (خلف وكيل موثوق: عنوان الطالب).
     keyGenerator: (request) => {
       const body = request.body as { email?: unknown } | undefined;
       const email = typeof body?.email === "string" && body.email.includes("@") ? body.email.toLowerCase() : "";
-      return email || request.ip;
+      return email || sessionBucketOf(app, request) || request.ip;
     },
     // الإضافة ترمي ما يعيده الباني؛ فيُعاد خطأ بالحالة والجسد الموحدين (المواصفات 6.1)
     errorResponseBuilder: (_request, context) =>

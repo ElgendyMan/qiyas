@@ -8,6 +8,8 @@ import { DomainError } from "../../shared/domain-error.js";
 export const SESSION_COOKIE = "qiyas_session";
 /** الجلسة تنتهي بعد 24 ساعة خمول (US-C2): كل طلب موثق يجدد الكوكي بنافذة جديدة. */
 export const SESSION_IDLE_SEC = 24 * 60 * 60;
+/** بادئة مفتاح حد المعدل لجلسة موثقة التوقيع — يميزها createApp لتطبّق عليها حدّها الأوسع. */
+export const SESSION_BUCKET_PREFIX = "session:";
 
 export interface SessionPayload {
   /** معرف العضو. */
@@ -90,6 +92,21 @@ export function requireRole(...roles: Array<"owner" | "hr">) {
   return async (request: FastifyRequest) => {
     if (!request.authUser || !roles.includes(request.authUser.role)) throw new DomainError(ERROR_CODES.FORBIDDEN);
   };
+}
+
+/**
+ * مفتاح حد المعدل لجلسة موثقة التوقيع: معرف العضو إن كان توقيع الكوكي صحيحًا وغير منتهٍ، وإلا null فيبقى الطلب في حد عنوانه.
+ * خطاف الحد يسبق المصادقة فيقرأ التوقيع وحده بلا قاعدة؛ العضوية وإصدار الجلسة يُفحصان بعد ذلك في authenticate كما هما.
+ * كوكي مزوَّر بلا سر يقع في حد العنوان، فلا يفتح مَن يغيّر الكوكي حدًا جديدًا لنفسه.
+ */
+export function sessionBucketOf(app: FastifyInstance, request: FastifyRequest): string | null {
+  const token = request.cookies?.[SESSION_COOKIE];
+  if (!token || !app.hasDecorator("jwt")) return null;
+  try {
+    return `${SESSION_BUCKET_PREFIX}${app.jwt.verify<SessionPayload>(token).sub}`;
+  } catch {
+    return null;
+  }
 }
 
 /** الشركة قيد التفعيل ترى شاشة الانتظار: كل تعديل يُحجب حتى التفعيل (US-C1). */

@@ -15,11 +15,22 @@ const POLITE_AR = "هذا الرابط موقوف مؤقتًا؛ تواصل مع
 const POLITE_EN = "This link is paused; contact the sending company for a new link.";
 const KNOWN: ApplyIdentity = { candidate: { name: "سارة العلي", email: "sara@example.com" }, attempts: { used: 0, allowed: 3, remaining: 3 }, in_progress: false, trial_needed: true };
 const PUBLIC_LINK_INTRO = applyIntro({ via: "public_link", candidate: null });
+/** تذكرة تأكيد البريد التي يمنحها الخادم بعد التحقق (تبدأ 15 دقيقة وتُستهلك عند البدء). */
+const TICKET = "ctk_test_ticket01";
 /** تفاصيل الاختبار في صفحة التعريف (عدد الأسئلة والمدة والخلط) — تُستبدل ككتلة. */
 const INTRO_TEST = applyIntro().test;
 
-/** معالج مسارات المتقدم (تعريف، تعرف، بدء) — كل رد ثابت أو دالة بالنداء. */
-function api(options: { token?: string; intro?: ApplyIntro | ((call: ApiCall) => ApiReply); identity?: ApplyIdentity | ((call: ApiCall) => ApiReply); start?: (call: ApiCall) => ApiReply } = {}) {
+/** معالج مسارات المتقدم (تعريف، تعرف، كود التأكيد، بدء) — كل رد ثابت أو دالة بالنداء. */
+function api(
+  options: {
+    token?: string;
+    intro?: ApplyIntro | ((call: ApiCall) => ApiReply);
+    identity?: ApplyIdentity | ((call: ApiCall) => ApiReply);
+    start?: (call: ApiCall) => ApiReply;
+    code?: (call: ApiCall) => ApiReply;
+    verify?: (call: ApiCall) => ApiReply;
+  } = {},
+) {
   const calls: ApiCall[] = [];
   const token = options.token ?? INVITATION;
   const of = (value: ApplyIntro | ApplyIdentity | ((call: ApiCall) => ApiReply) | undefined, fallback: ApplyIntro | ApplyIdentity) =>
@@ -31,19 +42,32 @@ function api(options: { token?: string; intro?: ApplyIntro | ((call: ApiCall) =>
     if (call.path === `/apply/${token}` && call.method === "GET") return intro(call);
     if (call.method === "POST" && call.path.endsWith("/identity")) return identity(call);
     if (call.path === "/attempts/start") return options.start ? options.start(call) : { status: 201, body: startResponse() };
+    // كود التأكيد: الطلب ينجح، والتحقق يمنح التذكرة — ما لم يحدد الاختبار غير ذلك
+    if (call.path.endsWith("/confirm-code")) return options.code ? options.code(call) : { body: { status: "ok" } };
+    if (call.path.endsWith("/verify-code")) return options.verify ? options.verify(call) : { body: { status: "ok", ticket: TICKET } };
     return undefined;
   });
   return calls;
 }
 
-const consentBox = (host: HTMLElement): HTMLInputElement | null => host.querySelector<HTMLInputElement>('input[type="checkbox"]');
-const startCalls = (calls: ApiCall[]) => calls.filter((call) => call.path === "/attempts/start");
 /** كالخادم: خطوة التعرف تعيد البريد المكتوب بعد تنقيحه، والاسم المكتوب وإلا اسم المتقدم المعروف. */
 const echoIdentity = (call: ApiCall): ApiReply => {
   const body = call.body as ApplyIdentityRequest;
   return { body: { ...KNOWN, trial_needed: false, candidate: { name: body.candidate_name ?? KNOWN.candidate?.name, email: body.candidate_email } } };
 };
 const identityBodies = (calls: ApiCall[]) => calls.filter((call) => call.path.endsWith("/identity")).map((call) => call.body);
+const consentBox = (host: HTMLElement): HTMLInputElement | null => host.querySelector<HTMLInputElement>('input[type="checkbox"]');
+const startCalls = (calls: ApiCall[]) => calls.filter((call) => call.path === "/attempts/start");
+const codeCalls = (calls: ApiCall[]) => calls.filter((call) => call.path.endsWith("/confirm-code"));
+const verifyCalls = (calls: ApiCall[]) => calls.filter((call) => call.path.endsWith("/verify-code"));
+/** رفض الخادم بدءًا جديدًا من الرابط العام بلا تذكرة تأكيد صالحة (حقلان لرسالة واحدة). */
+const ticketRequired = () =>
+  errorReply(400, "VALIDATION", "قيمة غير مقبولة.", "Invalid value.", {
+    field_errors: [
+      { field: "confirm_ticket", message_ar: "أكّد بريدك بالكود المرسل إليك قبل بدء الاختبار.", message_en: "Confirm your email with the code sent to you before starting." },
+      { field: "code", message_ar: "أكّد بريدك بالكود المرسل إليك قبل بدء الاختبار.", message_en: "Confirm your email with the code sent to you before starting." },
+    ],
+  });
 const trialRadio = (host: HTMLElement) => host.querySelector<HTMLInputElement>('input[name="trial"]')!;
 
 describe("صفحة التعريف (US-R1)", () => {
@@ -247,6 +271,177 @@ describe("الرابط العام: خطوة التعرف (US-R1)", () => {
     await click(buttonNamed(host, "ابدأ الاختبار"));
     // ما يُرسل هو الاسم المكتوب في الجولة الأخيرة من نموذج التعرف
     expect(startCalls(calls)[0].body).toEqual({ invitation_token: null, public_link_token: LINK, candidate_name: "سارة ب.", candidate_email: "sara.b@example.com", consent: true, locale: "ar" });
+    expect(errors).toEqual([]);
+  });
+});
+
+describe("تأكيد بريد الرابط العام بكود (المرحلة 2)", () => {
+  const identityForm = (host: HTMLElement) => host.querySelector("form")!;
+  /** جسم البدء من الرابط العام في هذه الاختبارات: بريد متقدم معروف ولا اسم مكتوب. */
+  const publicStart = { invitation_token: null, public_link_token: LINK, candidate_name: null as string | null, candidate_email: "sara@example.com", consent: true, locale: "ar" };
+
+  it("متقدم جديد: بعد التعرف شاشة الكود وحدها (لا نموذج تعرف ولا موافقة) والكود يُطلب تلقائيًا؛ وبتحققه تُرسل تذكرته مع البدء", async () => {
+    const calls = api({
+      token: LINK,
+      intro: PUBLIC_LINK_INTRO,
+      identity: () => ({ body: verifyCalls(calls).length ? { ...KNOWN, trial_needed: false } : { confirmation_required: true } }),
+    });
+    const { host, errors } = await render(<ApplyPage token={LINK} />);
+    await setValue(fieldLabeled(host, "الاسم (اختياري)"), "سارة");
+    await setValue(fieldLabeled(host, "البريد الإلكتروني"), "sara@example.com");
+    await submit(identityForm(host));
+    // شاشة الكود وحدها: لا نموذج تعرف تحتها ولا مربع موافقة، والبريد الذي يصله الكود ظاهر
+    expect(host.textContent).toContain("تأكيد بريدك");
+    expect(host.textContent).toContain("sara@example.com");
+    expect(host.textContent).not.toContain("من أنت؟");
+    expect(host.textContent).not.toContain("الاسم (اختياري)");
+    expect(consentBox(host)).toBeNull();
+    expect(codeCalls(calls)).toHaveLength(1);
+    expect(codeCalls(calls)[0].body).toEqual({ public_link_token: LINK, candidate_email: "sara@example.com" });
+    expect(host.textContent).toContain("أُرسل الكود إلى بريدك.");
+    // «تأكيد» بلا كود كامل لا يعمل: لكل كود 5 محاولات إدخال فقط على الخادم
+    expect(buttonNamed(host, "تأكيد").disabled).toBe(true);
+    await setValue(fieldLabeled(host, "الكود"), "123456");
+    expect(buttonNamed(host, "تأكيد").disabled).toBe(false);
+    await submit(host.querySelector("form"));
+    expect(verifyCalls(calls)).toHaveLength(1);
+    expect(verifyCalls(calls)[0].body).toEqual({ public_link_token: LINK, candidate_email: "sara@example.com", code: "123456" });
+    // بعد التحقق: هوية كاملة وموافقة، ولا شاشة كود
+    expect(host.textContent).toContain("مرحبًا سارة العلي");
+    expect(host.textContent).not.toContain("تأكيد بريدك");
+    expect(codeCalls(calls)).toHaveLength(1);
+    await click(consentBox(host)!);
+    await click(buttonNamed(host, "ابدأ الاختبار"));
+    // التذكرة من التحقق هي ما يفتح البدء — تُستهلك عندها فلا تصلح لبدء ثانٍ
+    expect(startCalls(calls)).toHaveLength(1);
+    expect(startCalls(calls)[0].body).toEqual({ ...publicStart, candidate_name: "سارة", candidate_email: "sara@example.com", confirm_ticket: TICKET });
+    expect(window.location.hash).toMatch(/^#\/attempt\/att_/);
+    expect(errors).toEqual([]);
+  });
+
+  it("كود خاطئ: رسالته عند حقل الكود، والبقاء على شاشته بلا نداء تعرف ولا بدء", async () => {
+    const calls = api({
+      token: LINK,
+      intro: PUBLIC_LINK_INTRO,
+      identity: () => ({ body: { confirmation_required: true } }),
+      verify: () =>
+        errorReply(400, "VALIDATION", "قيمة غير مقبولة.", "Invalid value.", { field_errors: [{ field: "code", message_ar: "الكود غير صحيح أو منتهي؛ اطلب كودًا جديدًا.", message_en: "The code is incorrect or expired; request a new one." }] }),
+    });
+    const { host, errors } = await render(<ApplyPage token={LINK} />);
+    await setValue(fieldLabeled(host, "البريد الإلكتروني"), "sara@example.com");
+    await submit(identityForm(host));
+    expect(codeCalls(calls)).toHaveLength(1);
+    await setValue(fieldLabeled(host, "الكود"), "000000");
+    await submit(host.querySelector("form"));
+    expect(verifyCalls(calls)).toHaveLength(1);
+    // سبب الرفض ظاهر بموضعه (عند الحقل) لا جملة التصحيح وحدها
+    expect(alerts(host)).toEqual(["الكود غير صحيح أو منتهي؛ اطلب كودًا جديدًا.", "صحّح الحقول المعلَّمة ثم أعد المحاولة."]);
+    expect(host.textContent).toContain("تأكيد بريدك");
+    expect(host.textContent).not.toContain("من أنت؟");
+    expect(identityBodies(calls)).toHaveLength(1);
+    expect(consentBox(host)).toBeNull();
+    expect(startCalls(calls)).toHaveLength(0);
+    expect(errors).toEqual([]);
+  });
+
+  it("«إعادة الإرسال» داخل مهلة 30 ثانية: لا كود جديد على الخادم، ونصّ «الكود السابق ما زال صالحًا»", async () => {
+    let sends = 0;
+    const calls = api({
+      token: LINK,
+      intro: PUBLIC_LINK_INTRO,
+      identity: () => ({ body: { confirmation_required: true } }),
+      code: () => (++sends > 1 ? { body: { status: "ok", resent_after_sec: 30 } } : { body: { status: "ok" } }),
+    });
+    const { host, errors } = await render(<ApplyPage token={LINK} />);
+    await setValue(fieldLabeled(host, "البريد الإلكتروني"), "sara@example.com");
+    await submit(identityForm(host));
+    expect(codeCalls(calls)).toHaveLength(1);
+    expect(host.textContent).toContain("أُرسل الكود إلى بريدك.");
+    await click(buttonNamed(host, "إعادة إرسال الكود"));
+    expect(codeCalls(calls)).toHaveLength(2);
+    expect(codeCalls(calls)[1].body).toEqual({ public_link_token: LINK, candidate_email: "sara@example.com" });
+    expect(host.textContent).toContain("الكود السابق ما زال صالحًا: أُرسل قبل أقل من 30 ثانية. إن لم يصلك فانتظر ثم أعد الإرسال.");
+    expect(host.textContent).not.toContain("أُرسل الكود إلى بريدك.");
+    expect(errors).toEqual([]);
+  });
+
+  it("متقدم عائد بلا تذكرة (سبق له المحاولة): البدء مرفوض لغيابها فتأتي شاشة الكود مكان الموافقة، وبالتحقق يُعاد البدء بتذكرة جديدة", async () => {
+    const calls = api({
+      token: LINK,
+      intro: PUBLIC_LINK_INTRO,
+      // عدادات تُعاد مباشرة (محاولة سابقة تُغني عن التأكيد لعرضها) — لكن البدء الجديد يشترط التذكرة
+      identity: () => ({ body: { ...KNOWN, trial_needed: false } }),
+      start: (call) => ((call.body as { confirm_ticket?: string }).confirm_ticket ? { status: 201, body: startResponse() } : ticketRequired()),
+      verify: () => ({ body: { status: "ok", ticket: "ctk_test_renewed" } }),
+    });
+    const { host, errors } = await render(<ApplyPage token={LINK} />);
+    await setValue(fieldLabeled(host, "البريد الإلكتروني"), "sara@example.com");
+    await submit(identityForm(host));
+    expect(host.textContent).toContain("مرحبًا سارة العلي");
+    expect(codeCalls(calls)).toHaveLength(0);
+    await click(consentBox(host)!);
+    await click(buttonNamed(host, "ابدأ الاختبار"));
+    // رفض البدء لغياب التذكرة: شاشة الكود مكان الموافقة بلا رسالة رفض تقنية، والكود يُطلب تلقائيًا لبريد المتقدم
+    expect(startCalls(calls)).toHaveLength(1);
+    // بلا تذكرة لا مفتاح confirm_ticket في الجسم أصلًا
+    expect(startCalls(calls)[0].body).toEqual(publicStart);
+    expect(startCalls(calls)[0].body).not.toHaveProperty("confirm_ticket");
+    expect(host.textContent).toContain("تأكيد بريدك");
+    expect(host.textContent).toContain("sara@example.com");
+    expect(host.textContent).not.toContain("أكّد بريدك بالكود المرسل إليك قبل بدء الاختبار.");
+    expect(consentBox(host)).toBeNull();
+    expect(codeCalls(calls)).toHaveLength(1);
+    expect(codeCalls(calls)[0].body).toEqual({ public_link_token: LINK, candidate_email: "sara@example.com" });
+    expect(window.location.hash).toBe("");
+    await setValue(fieldLabeled(host, "الكود"), "654321");
+    await submit(host.querySelector("form"));
+    expect(verifyCalls(calls)[0].body).toEqual({ public_link_token: LINK, candidate_email: "sara@example.com", code: "654321" });
+    // عاد إلى الموافقة وعلمها باقٍ كما كان: لا إعادة لعلم ما وافق عليه في الصفحة نفسها
+    expect(host.textContent).toContain("مرحبًا سارة العلي");
+    expect(host.textContent).not.toContain("تأكيد بريدك");
+    expect(consentBox(host)?.checked).toBe(true);
+    await click(buttonNamed(host, "ابدأ الاختبار"));
+    expect(startCalls(calls)).toHaveLength(2);
+    expect(startCalls(calls)[1].body).toEqual({ ...publicStart, confirm_ticket: "ctk_test_renewed" });
+    expect(window.location.hash).toMatch(/^#\/attempt\/att_/);
+    expect(errors).toEqual([]);
+  });
+
+  it("التذكرة تخص بريدها: بعد «ليست بياناتي» وبريد آخر يُطلب الكود له وحده وتُرسل تذكرته لا تذكرة الأول", async () => {
+    const calls = api({
+      token: LINK,
+      intro: PUBLIC_LINK_INTRO,
+      // الخادم: بريد تحقق منه تُعاد هويته وعداداته (باسم يخص بريده)، وما لم يتحقق منه يطلب التأكيد
+      identity: (call) => {
+        const typed = (call.body as ApplyIdentityRequest).candidate_email;
+        if (!verifyCalls(calls).some((done) => (done.body as { candidate_email: string }).candidate_email === typed)) return { body: { confirmation_required: true } };
+        return { body: { ...KNOWN, trial_needed: false, candidate: { name: typed === "sara.b@example.com" ? "سارة ب." : KNOWN.candidate!.name, email: typed } } };
+      },
+      start: (call) => ((call.body as { confirm_ticket?: string }).confirm_ticket ? { status: 201, body: startResponse() } : ticketRequired()),
+      verify: (call) => ({ body: { status: "ok", ticket: `ctk_for_${(call.body as { candidate_email: string }).candidate_email}` } }),
+    });
+    const { host, errors } = await render(<ApplyPage token={LINK} />);
+    await setValue(fieldLabeled(host, "البريد الإلكتروني"), "sara@example.com");
+    await submit(identityForm(host));
+    await setValue(fieldLabeled(host, "الكود"), "111111");
+    await submit(host.querySelector("form"));
+    expect(host.textContent).toContain("مرحبًا سارة العلي");
+    // شاشة الكود تعيد إلى التعرف: الاسم المكتوب آخرًا محفوظ، والكود يُطلب للبريد الجديد فقط
+    await click(buttonNamed(host, "ليست بياناتي — تعديلها"));
+    expect(codeCalls(calls)).toHaveLength(1);
+    await setValue(fieldLabeled(host, "البريد الإلكتروني"), "sara.b@example.com");
+    await submit(identityForm(host));
+    expect(host.textContent).toContain("تأكيد بريدك");
+    expect(host.textContent).toContain("sara.b@example.com");
+    expect(host.textContent).not.toContain("sara@example.com");
+    await setValue(fieldLabeled(host, "الكود"), "222222");
+    await submit(host.querySelector("form"));
+    expect(codeCalls(calls).map((call) => (call.body as { candidate_email: string }).candidate_email)).toEqual(["sara@example.com", "sara.b@example.com"]);
+    expect(host.textContent).toContain("مرحبًا سارة ب.");
+    await click(consentBox(host)!);
+    await click(buttonNamed(host, "ابدأ الاختبار"));
+    expect(startCalls(calls)).toHaveLength(1);
+    expect(startCalls(calls)[0].body).toEqual({ ...publicStart, candidate_name: null, candidate_email: "sara.b@example.com", confirm_ticket: "ctk_for_sara.b@example.com" });
     expect(errors).toEqual([]);
   });
 });

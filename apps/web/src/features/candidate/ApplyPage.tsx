@@ -11,7 +11,7 @@ import { countLabel } from "../../shared/plural.js";
 import { Field } from "../../shared/ui/Field.js";
 import { FieldError } from "../../shared/ui/FieldError.js";
 import { navigate } from "../../shared/useHashRoute.js";
-import { closedDetails, optionText, startBody, stepOf } from "./candidate-logic.js";
+import { closedDetails, confirmRequired, optionText, startBody, stepOf } from "./candidate-logic.js";
 
 const PRIMARY = "rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50";
 const SECONDARY = "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50";
@@ -94,10 +94,13 @@ export function ApplyPage({ token }: { token: string }) {
   const [identityError, setIdentityError] = useState<unknown>(null);
   const [consent, setConsent] = useState(false);
   const [phase, setPhase] = useState<Phase>("form");
-  // (المرحلة 7) كود التأكيد: القيمة المكتوبة، ورسالة «أُرسل»، وخطؤه المستقل
+  // (المرحلة 7) كود التأكيد: القيمة المكتوبة، ونصّ حالة آخر طلب، وخطؤه المستقل، وانشغال الطلب/التحقق
   const [codeValue, setCodeValue] = useState("");
-  const [codeSent, setCodeSent] = useState(false);
+  const [codeNote, setCodeNote] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<unknown>(null);
+  const [codeBusy, setCodeBusy] = useState(false);
+  // (المرحلة 2) تذكرة تأكيد البريد من verify-code: تخص بريدًا بعينه وتُستهلك عند البدء — في الذاكرة وحدها (لا تخزين)
+  const confirmTicket = useRef<{ email: string; ticket: string } | null>(null);
   const [trialChoice, setTrialChoice] = useState<string | null>(null);
   const [trialTried, setTrialTried] = useState(false);
   const [startError, setStartError] = useState<unknown>(null);
@@ -134,9 +137,17 @@ export function ApplyPage({ token }: { token: string }) {
 
   const identityNotes = useMemo(() => fieldNotes(identityError, lang, t("common.invalidValue")), [identityError, lang, t]);
   const codeNotes = useMemo(() => fieldNotes(codeError, lang, t("common.invalidValue")), [codeError, lang, t]);
-  const codeBanner = bannerFor(codeError, codeNotes, (field) => field === "code" || field === "candidate_email", t("common.fixFields"), (field) => field);
+  // رسالة الحقل تُعرض عند حقل الكود، فالشريط يلخّصها — وما كان لحقل آخر (حدود البريد مثلًا) يُشرَح في الشريط باسمه
+  const codeFieldText = (field: string) => (field === "candidate_email" || field === "email" ? t("apply.f_email") : field === "code" ? t("apply.f_code") : field);
+  const codeBanner = bannerFor(codeError, codeNotes, (field) => field === "code", t("common.fixFields"), codeFieldText);
   const identityBanner = bannerFor(identityError, identityNotes, (field) => field === "candidate_name" || field === "candidate_email", t("common.fixFields"), (field) => field);
   const identityFieldError = (field: "candidate_name" | "candidate_email") => identityNotes.find((note) => note.field === field)?.text;
+
+  /** البريد الذي تصله أكواد شاشة التأكيد: بريد المتقدم المعروف، أو ما كُتب في التعرف/الاستكمال. */
+  const codeEmail = (step?.candidate?.email ?? email).trim();
+  /** التذكرة الصالحة لبريد الخطوة الحالية: ما مُنح من التحقق لبريده نفسه، وإلا فلا شيء. */
+  const ticketFor = (candidateEmail: string | undefined): string | undefined =>
+    confirmTicket.current && confirmTicket.current.email.trim().toLowerCase() === (candidateEmail ?? "").trim().toLowerCase() ? confirmTicket.current.ticket : undefined;
 
   /** خطوة التعرف: الاسم والبريد فقط — ولا يُحفظ شيء قبل الموافقة والبدء (US-R1). */
   async function identify(event: FormEvent<HTMLFormElement>) {
@@ -149,9 +160,14 @@ export function ApplyPage({ token }: { token: string }) {
       setIdentity(found);
       setConsent(false);
       setStartError(null);
-      // (المرحلة 7) كشف صفري قبل التأكيد: لا عدادات ولا اسم — شاشة كود التأكيد فقط
-      setPhase(found.confirmation_required ? "code" : "form");
-      if (found.confirmation_required) void sendCode(email.trim());
+      // (المرحلة 2) كشف صفري قبل التأكيد: لا عدادات ولا اسم — شاشة كود التأكيد وحدها مكان التعرف،
+      // وما لبريد هذا من تذكرة صار باطلًا (لا تذكرة قائمة له عند الخادم)
+      if (found.confirmation_required) {
+        confirmTicket.current = null;
+        showCode(email.trim());
+      } else {
+        setPhase("form");
+      }
     } catch (caught) {
       setIdentityError(caught);
     } finally {
@@ -159,29 +175,43 @@ export function ApplyPage({ token }: { token: string }) {
     }
   }
 
-  /** (المرحلة 7) طلب كود التأكيد: أول إرسال تلقائي بعد التعرف، و«إعادة الإرسال» بعده.
-   * ضمن مهلة 30 ث يُعاد نفس الكود (resent_after_sec من الخادم) فلا تُستنزف حدود البريد. */
+  /** (المرحلة 2) شاشة الكود: تحل محل نموذج التعرف أو الموافقة حتى التحقق، ويُطلب الكود تلقائيًا للبريد المعروف. */
+  function showCode(candidateEmail: string) {
+    setCodeValue("");
+    setCodeError(null);
+    setCodeNote(null);
+    setPhase("code");
+    void sendCode(candidateEmail);
+  }
+
+  /** (المرحلة 2) طلب كود التأكيد: أول إرسال تلقائي، و«إعادة الإرسال» بعده.
+   * ضمن مهلة 30 ث لا كود جديد على الخادم (resent_after_sec) فلا تُستنزف حدود البريد. */
   async function sendCode(candidateEmail: string) {
     setCodeError(null);
-    setCodeSent(true);
+    setCodeBusy(true);
     try {
-      await candidateApi.requestCode(token, { public_link_token: token, candidate_email: candidateEmail });
+      const result = await candidateApi.requestCode(token, { public_link_token: token, candidate_email: candidateEmail });
+      setCodeNote(result.resent_after_sec ? t("apply.codePending", { seconds: result.resent_after_sec }) : t("apply.codeSent"));
     } catch (caught) {
       setCodeError(caught);
+    } finally {
+      setCodeBusy(false);
     }
   }
 
-  /** التحقق من الكود: عند القبول تُعاد هوية كاملة (بلا confirmation_required) فتُخزن وتُكمل الخطوات. */
+  /** التحقق من الكود: نتيجته تذكرة قصيرة (15 دقيقة) لبريد هذا الكود — تشترطها البدء الجديد — ثم تُعاد الهوية كاملة. */
   async function confirmCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const candidateEmail = (step?.candidate?.email ?? email).trim();
     setCodeError(null);
     setBusy(true);
     try {
-      await candidateApi.verifyCode(token, { public_link_token: token, candidate_email: candidateEmail, code: codeValue.trim() });
+      const verified = await candidateApi.verifyCode(token, { public_link_token: token, candidate_email: candidateEmail, code: codeValue.trim() });
+      confirmTicket.current = { email: candidateEmail, ticket: verified.ticket };
+      setCodeValue("");
       const found = await candidateApi.identity(token, { candidate_name: typedName.current, candidate_email: candidateEmail });
       setIdentity(found);
-      setPhase("form");
+      setPhase(found.confirmation_required ? "code" : "form");
     } catch (caught) {
       setCodeError(caught);
     } finally {
@@ -194,15 +224,72 @@ export function ApplyPage({ token }: { token: string }) {
     setBusy(true);
     setStartError(null);
     try {
-      // 201 لمحاولة جديدة، و200 لاستئناف جارة بنفس وقتها — والرمز الجديد هو ما يفتح صفحة المحاولة
-      const started = await candidateApi.start(startBody(via, token, step, lang, typedName.current));
+      // 201 لمحاولة جديدة، و200 لاستئناف جارية بنفس وقتها — والرمز الجديد هو ما يفتح صفحة المحاولة
+      const started = await candidateApi.start(startBody(via, token, step, lang, typedName.current, ticketFor(step.candidate?.email)));
       navigate(`/attempt/${started.attempt_token}`);
     } catch (caught) {
+      // (المرحلة 2) لا تذكرة صالحة (منتهية أو استُهلكت أو لم تُطلب لبريد سبق له المحاولة):
+      // شاشة الكود مكان الموافقة بلا رسالة رفض، والكود يُطلب تلقائيًا — والموافقة باقية كما هي
+      if (confirmRequired(caught)) {
+        confirmTicket.current = null;
+        showCode(step.candidate?.email ?? "");
+        return;
+      }
       setStartError(caught);
       setPhase("form");
     } finally {
       setBusy(false);
     }
+  }
+
+  /** «ليست بياناتي»: نموذج التعرف من جديد؛ الاسم المكتوب يُمسح وتُعاد الموافقة — والتذكرة باقية لبريدها لا لغيره. */
+  function changeIdentity() {
+    setIdentity(null);
+    typedName.current = null;
+    setConsent(false);
+    setIdentityError(null);
+    setPhase("form");
+  }
+
+  /** (المرحلة 2) شاشة كود التأكيد للبريد المعروف: الكود ستة أرقام فقط، ورسالة الخطأ عند حقه، و«تأكيد» لا يعمل بكود ناقص. */
+  function codePanel() {
+    const codeReady = /^\d{6}$/.test(codeValue.trim());
+    return (
+      <section className={CARD}>
+        <h3 className="font-bold">{t("apply.codeTitle")}</h3>
+        <p className="text-sm text-slate-500">{t("apply.codeBody")}</p>
+        <p className="text-sm text-slate-600">
+          {t("apply.codeTo")} <span dir="ltr" className="font-medium text-slate-900">{codeEmail}</span>
+        </p>
+        {codeNote ? <p role="status" className="text-sm text-green-700">{codeNote}</p> : null}
+        <form onSubmit={confirmCode} className="space-y-4">
+          <Field
+            label={t("apply.f_code")}
+            value={codeValue}
+            maxLength={6}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]*"
+            dir="ltr"
+            onChange={(event) => setCodeValue(event.target.value.replace(/\D/g, ""))}
+            error={codeNotes.find((note) => note.field === "code")?.text}
+          />
+          <ErrorBanner text={codeBanner?.text} />
+          <div className="flex flex-wrap gap-2">
+            {/* لكل كود 5 محاولات إدخال على الخادم: لا إرسال بكود ناقص */}
+            <button type="submit" disabled={busy || codeBusy || !codeReady} className={PRIMARY}>
+              {t("apply.codeVerify")}
+            </button>
+            <button type="button" disabled={busy || codeBusy} onClick={() => void sendCode(codeEmail)} className={SECONDARY}>
+              {t("apply.codeResend")}
+            </button>
+          </div>
+        </form>
+        <button type="button" disabled={busy} onClick={changeIdentity} className={BUTTON}>
+          {t("apply.changeIdentity")}
+        </button>
+      </section>
+    );
   }
 
   /** زر البدء لا يعمل إلا بعد الموافقة؛ وأول مرة يتقدم فيها للشركة يمر بسؤال تجريبي بلا درجة ولا تسجيل (US-R3 والقاعدة 7). */
@@ -246,13 +333,18 @@ export function ApplyPage({ token }: { token: string }) {
           <section className={CARD}>
             <h3 className="font-bold">{t("apply.resumeTitle")}</h3>
             <p className="text-sm text-slate-600">{t("apply.resumeBody")}</p>
-            <form onSubmit={identify} className="space-y-4">
-              <Field label={t("apply.f_email")} type="email" value={email} maxLength={254} autoComplete="email" dir="ltr" onChange={(event) => setEmail(event.target.value)} error={identityFieldError("candidate_email")} />
-              <ErrorBanner text={identityBanner?.text} />
-              <button type="submit" disabled={busy} className={PRIMARY}>
-                {t("apply.resumeSubmit")}
-              </button>
-            </form>
+            {/* (المرحلة 2) إن طلب الخادم تأكيد البريد: شاشة الكود مكان النموذج، وبعدها يُعاد التعرف للاستكمال */}
+            {phase === "code" ? (
+              codePanel()
+            ) : (
+              <form onSubmit={identify} className="space-y-4">
+                <Field label={t("apply.f_email")} type="email" value={email} maxLength={254} autoComplete="email" dir="ltr" onChange={(event) => setEmail(event.target.value)} error={identityFieldError("candidate_email")} />
+                <ErrorBanner text={identityBanner?.text} />
+                <button type="submit" disabled={busy} className={PRIMARY}>
+                  {t("apply.resumeSubmit")}
+                </button>
+              </form>
+            )}
           </section>
         ) : null}
       </div>
@@ -265,35 +357,23 @@ export function ApplyPage({ token }: { token: string }) {
       <div className="w-full max-w-3xl space-y-5">
         <CompanyHeader name={intro.company.name} logoUrl={intro.company.logo_url} jobTitle={jobTitle} />
         <IntroDetails intro={intro} t={t} lang={lang} />
-        {(phase === "code" && identity?.confirmation_required) || phase === "code" ? (
+        {/* (المرحلة 2) قبل تأكيد البريد شاشة الكود وحدها: لا نموذج تعرف تحتها فيكتب المتقدم بريدًا آخر ويتيه */}
+        {phase === "code" ? (
+          codePanel()
+        ) : (
           <section className={CARD}>
-            <h3 className="font-bold">{t("apply.codeTitle")}</h3>
-            <p className="text-sm text-slate-500">{t("apply.codeBody")}</p>
-            {codeSent ? <p className="text-sm text-green-700">{t("apply.codeSent")}</p> : null}
-            <form onSubmit={confirmCode} className="space-y-4">
-              <Field label={t("apply.f_code")} value={codeValue} maxLength={6} inputMode="numeric" autoComplete="one-time-code" dir="ltr" onChange={(event) => setCodeValue(event.target.value)} />
-              <ErrorBanner text={codeBanner?.text} />
+            <h3 className="font-bold">{t("apply.identityTitle")}</h3>
+            <p className="text-sm text-slate-500">{t("apply.identityBody")}</p>
+            <form onSubmit={identify} className="space-y-4">
+              <Field label={t("apply.f_name")} value={name} maxLength={120} autoComplete="name" dir="auto" onChange={(event) => setName(event.target.value)} error={identityFieldError("candidate_name")} />
+              <Field label={t("apply.f_email")} type="email" value={email} maxLength={254} autoComplete="email" dir="ltr" onChange={(event) => setEmail(event.target.value)} error={identityFieldError("candidate_email")} />
+              <ErrorBanner text={identityBanner?.text} />
               <button type="submit" disabled={busy} className={PRIMARY}>
-                {t("apply.codeVerify")}
-              </button>
-              <button type="button" disabled={busy} onClick={() => void sendCode(email.trim())} className={SECONDARY}>
-                {t("apply.codeResend")}
+                {t("apply.continue")}
               </button>
             </form>
           </section>
-        ) : null}
-        <section className={CARD}>
-          <h3 className="font-bold">{t("apply.identityTitle")}</h3>
-          <p className="text-sm text-slate-500">{t("apply.identityBody")}</p>
-          <form onSubmit={identify} className="space-y-4">
-            <Field label={t("apply.f_name")} value={name} maxLength={120} autoComplete="name" dir="auto" onChange={(event) => setName(event.target.value)} error={identityFieldError("candidate_name")} />
-            <Field label={t("apply.f_email")} type="email" value={email} maxLength={254} autoComplete="email" dir="ltr" onChange={(event) => setEmail(event.target.value)} error={identityFieldError("candidate_email")} />
-            <ErrorBanner text={identityBanner?.text} />
-            <button type="submit" disabled={busy} className={PRIMARY}>
-              {t("apply.continue")}
-            </button>
-          </form>
-        </section>
+        )}
       </div>
     );
   }
@@ -318,7 +398,10 @@ export function ApplyPage({ token }: { token: string }) {
         </section>
       ) : null}
 
-      {blocked ? (
+      {phase === "code" ? (
+        // (المرحلة 2) بدء جديد بلا تذكرة صالحة: شاشة الكود مكان الموافقة والسؤال التجريبي حتى التحقق
+        codePanel()
+      ) : blocked ? (
         <section className={CARD}>
           <p className="text-sm text-slate-700">{t("apply.noAttempts")}</p>
         </section>
@@ -378,16 +461,7 @@ export function ApplyPage({ token }: { token: string }) {
               {t(step.inProgress ? "apply.resume" : "apply.start")}
             </button>
             {intro?.via === "public_link" && identity ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setIdentity(null);
-                  typedName.current = null;
-                  setConsent(false);
-                  setIdentityError(null);
-                }}
-                className={BUTTON}
-              >
+              <button type="button" onClick={changeIdentity} className={BUTTON}>
                 {t("apply.changeIdentity")}
               </button>
             ) : null}
