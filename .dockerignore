@@ -1,0 +1,10 @@
+# خارج سياق بناء الصورة: لا مستودع ولا حزم مثبتة محليًا ولا مخرجات بناء (الصورة تركّبها وتبنيها بنفسها)
+.git
+.github
+**/node_modules
+node_modules
+**/dist
+**/*.tsbuildinfo
+**/coverage
+**/.vite
+**/*.log

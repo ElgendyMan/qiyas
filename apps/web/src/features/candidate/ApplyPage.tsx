@@ -338,7 +338,7 @@ export function ApplyPage({ token }: { token: string }) {
               codePanel()
             ) : (
               <form onSubmit={identify} className="space-y-4">
-                <Field label={t("apply.f_email")} type="email" value={email} maxLength={254} autoComplete="email" dir="ltr" onChange={(event) => setEmail(event.target.value)} error={identityFieldError("candidate_email")} />
+                <Field label={t("apply.f_email")} type="email" required value={email} maxLength={254} autoComplete="email" dir="ltr" onChange={(event) => setEmail(event.target.value)} error={identityFieldError("candidate_email")} />
                 <ErrorBanner text={identityBanner?.text} />
                 <button type="submit" disabled={busy} className={PRIMARY}>
                   {t("apply.resumeSubmit")}
@@ -366,7 +366,7 @@ export function ApplyPage({ token }: { token: string }) {
             <p className="text-sm text-slate-500">{t("apply.identityBody")}</p>
             <form onSubmit={identify} className="space-y-4">
               <Field label={t("apply.f_name")} value={name} maxLength={120} autoComplete="name" dir="auto" onChange={(event) => setName(event.target.value)} error={identityFieldError("candidate_name")} />
-              <Field label={t("apply.f_email")} type="email" value={email} maxLength={254} autoComplete="email" dir="ltr" onChange={(event) => setEmail(event.target.value)} error={identityFieldError("candidate_email")} />
+              <Field label={t("apply.f_email")} type="email" required value={email} maxLength={254} autoComplete="email" dir="ltr" onChange={(event) => setEmail(event.target.value)} error={identityFieldError("candidate_email")} />
               <ErrorBanner text={identityBanner?.text} />
               <button type="submit" disabled={busy} className={PRIMARY}>
                 {t("apply.continue")}

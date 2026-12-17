@@ -3,7 +3,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Pool, PoolClient } from "pg";
 
-/** تخزين محلي للتطوير (الخطة 1.3: الإنتاج تخزين كائنات متوافق مع S3).
+/** تخزين محلي على القرص (مجلد STORAGE_DIR — دائم ومشترك في الإنتاج)؛ واجهة S3 غير منفَّذة، والانتقال إليها يبدأ من هنا.
  * الصورة نفسها: مفتاح تخزين فريد وسجل في جدول files بملكية الشركة. */
 export interface StoreFileInput {
   companyId: string;

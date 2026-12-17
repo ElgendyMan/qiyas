@@ -9,7 +9,7 @@
  */
 import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
+import { extname, join, normalize, resolve } from "node:path";
 
 const PORT = Number(process.env.GATEWAY_PORT ?? 3000);
 const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:8080";
@@ -27,17 +27,44 @@ const MIME = {
   ".woff2": "font/woff2",
 };
 
+const JSON_TYPE = "application/json; charset=utf-8";
+const ROOT_DIST = resolve(WEB_DIST);
+
+/** رد خطأ من البوابة بالصيغة نفسها التي تعيدها الخدمة (error.code ورسالتان)؛ وإن أُرسلت الترويسات قبل الخطأ يُقطع الاتصال بدل رمي استثناء ثانٍ. */
+function sendJson(res, status, code, messageAr, messageEn, detail) {
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+  res.writeHead(status, { "content-type": JSON_TYPE });
+  res.end(JSON.stringify({ error: { code, message_ar: messageAr, message_en: messageEn }, ...(detail === undefined ? {} : { detail }) }));
+}
+
+/** عنوان لا يُفك ترميزه (نسبة مئوية ناقصة مثل /a%b أو بايت صفري): 400 كما يرد nginx، بدل إسقاط البوابة كلها. */
+function badRequest(res) {
+  sendJson(res, 400, "BAD_REQUEST", "عنوان الطلب غير صالح.", "The request address is invalid.");
+}
+
 function serveStatic(url, res) {
-  // مسار آمن تحت مجلد البناء فقط؛ ولأي مسار لا يوجد كملف: index.html (توجيه الهاش من الواجهة)
-  const clean = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, "");
-  const file = join(WEB_DIST, clean === "/" ? "index.html" : clean);
-  const target = existsSync(file) && statSync(file).isFile() ? file : join(WEB_DIST, "index.html");
+  let target;
+  try {
+    // مسار آمن تحت مجلد البناء فقط: المسار بعد فك الترميز والتسوية يُضاف بعد نقطة، فيُحل داخل المجلد ولا يخرج منه
+    const clean = normalize(decodeURIComponent(url.pathname));
+    if (clean.includes("\0")) throw new Error("path has a NUL byte");
+    const file = resolve(ROOT_DIST, `.${clean}`);
+    // ولأي مسار لا يوجد كملف: index.html (توجيه الهاش من الواجهة)
+    target = file.startsWith(`${ROOT_DIST}/`) && existsSync(file) && statSync(file).isFile() ? file : join(ROOT_DIST, "index.html");
+  } catch {
+    badRequest(res);
+    return;
+  }
   res.writeHead(200, { "content-type": MIME[extname(target)] ?? "application/octet-stream", "cache-control": target.endsWith("index.html") ? "no-store" : "public, max-age=300" });
-  createReadStream(target).pipe(res);
+  createReadStream(target)
+    .on("error", () => res.destroy())
+    .pipe(res);
 }
 
 async function proxy(req, res) {
-  const target = new URL(req.url ?? "/", API_ORIGIN);
   const chunks = [];
   for await (const chunk of req) chunks.push(Buffer.from(chunk));
   const headers = {};
@@ -48,19 +75,33 @@ async function proxy(req, res) {
   const clientIp = req.socket.remoteAddress ?? "";
   headers["x-forwarded-for"] = `${req.headers["x-forwarded-for"] ? `${req.headers["x-forwarded-for"]}, ` : ""}${clientIp}`;
   try {
+    const target = new URL(req.url ?? "/", API_ORIGIN);
     const reply = await fetch(target, { method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined });
-    res.writeHead(reply.status, Object.fromEntries([...reply.headers].filter(([name]) => name !== "transfer-encoding").map(([name, value]) => [name, String(value)])));
-    const body = Buffer.from(await reply.arrayBuffer());
-    res.end(body);
+    // الكوكيز كل واحدة في سطر مستقل: جمعها في ترويسة واحدة يقرأها المتصفح كوكيًا واحدًا فتضيع البقية
+    const out = Object.fromEntries(
+      [...reply.headers]
+        .filter(([name]) => !["transfer-encoding", "connection", "set-cookie"].includes(name))
+        .map(([name, value]) => [name, String(value)]),
+    );
+    const cookies = reply.headers.getSetCookie();
+    if (cookies.length > 0) out["set-cookie"] = cookies;
+    res.writeHead(reply.status, out);
+    res.end(Buffer.from(await reply.arrayBuffer()));
   } catch (error) {
-    res.writeHead(502, { "content-type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE", message_ar: "الخدمة غير متاحة الآن.", message_en: "The service is unavailable right now." }, detail: error.message }));
+    sendJson(res, 502, "SERVICE_UNAVAILABLE", "الخدمة غير متاحة الآن.", "The service is unavailable right now.", error.message);
   }
 }
 
 const server = createServer((req, res) => {
-  const url = new URL(req.url ?? "/", `http://gateway.local`);
-  if (url.pathname === "/api" || url.pathname.startsWith("/api/")) void proxy(req, res);
-  else serveStatic(url, res);
+  let url;
+  try {
+    url = new URL(req.url ?? "/", `http://gateway.local`);
+  } catch {
+    badRequest(res);
+    return;
+  }
+  if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+    void proxy(req, res).catch((error) => sendJson(res, 502, "SERVICE_UNAVAILABLE", "الخدمة غير متاحة الآن.", "The service is unavailable right now.", error.message));
+  } else serveStatic(url, res);
 });
 server.listen(PORT, () => console.log(`gateway listening on :${PORT} (web: ${WEB_DIST}, api: ${API_ORIGIN})`));

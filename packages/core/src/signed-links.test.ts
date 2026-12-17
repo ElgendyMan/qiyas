@@ -23,5 +23,9 @@ describe("الروابط الموقعة", () => {
     expect(verifyFileLink("سر-آخر", FILE, now + 60_000, sig, now)).toBe(false);
     expect(verifyFileLink(SECRET, FILE, now - 1, sig, now)).toBe(false);
     expect(verifyFileLink(SECRET, FILE, "ليس رقمًا", sig, now)).toBe(false);
+    // توقيع بطول التوقيع الصحيح لكن بمحارف متعددة البايتات: يُرفض ولا يرمي خطأ داخليًا
+    expect(verifyFileLink(SECRET, FILE, now + 60_000, "ع".repeat(sig.length), now)).toBe(false);
+    expect(verifyFileLink(SECRET, FILE, now + 60_000, ["a"], now)).toBe(false);
+    expect(verifyFileLink(SECRET, FILE, now + 60_000, undefined, now)).toBe(false);
   });
 });

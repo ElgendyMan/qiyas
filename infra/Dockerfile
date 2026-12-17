@@ -3,6 +3,7 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 RUN corepack enable
+# القفل مع الصورة: التركيب من pnpm-lock.yaml كما هو (frozen) فلا تُحلّ الإصدارات وقت البناء
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json vitest.config.ts ./
 COPY apps apps
 COPY packages packages

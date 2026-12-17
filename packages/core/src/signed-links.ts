@@ -26,8 +26,9 @@ export function fileLinkUrl(secret: string, fileId: string, ttlMs = SIGNED_URL_T
 export function verifyFileLink(secret: string, fileId: string, exp: unknown, sig: unknown, now = Date.now()): boolean {
   const expNumber = Number(exp);
   if (!Number.isFinite(expNumber) || expNumber < now) return false;
-  const given = typeof sig === "string" ? sig : "";
-  const expected = signature(secret, fileId, expNumber);
+  // الطول بالبايتات لا بالمحارف: توقيع فيه محارف متعددة البايتات يرمي timingSafeEqual خطأ داخليًا بدل أن يُرفض
+  const given = Buffer.from(typeof sig === "string" ? sig : "", "utf8");
+  const expected = Buffer.from(signature(secret, fileId, expNumber), "utf8");
   if (given.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  return timingSafeEqual(given, expected);
 }
