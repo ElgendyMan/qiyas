@@ -51,4 +51,13 @@
 - **الدفع أعاقه التوكن القرائي:** التوكن الممرر (fine-grained) يقرأ فقط — ls-remote نجح ورأى main@9d391cf، لكن الدفع التجريبي رُفض «Permission to ElgendyMan/qiyas.git denied» 403 وPATCH للمستودع ردّ «Resource not accessible by personal access token». المطلوب لإتمام الدفع: توكن بصلاحية Contents: Read and write وWorkflows: Read and write على المستودع (لأن الدفع يحدّث .github/workflows/ci.yml)، أو توكن classic بـ repo+workflow كما في الجولة الأولى. السكربت جاهز ومُجرَّب مساره الآمن: `GITHUB_TOKEN=... bash scripts/qiyas-push.sh` (remote مؤقت يُحذف فور الانتهاء).
 - **ملاحظة رؤية:** المستودع البعيد مفعم للعامة حاليًا (private: False عبر الـAPI) رغم أن إنشاءه الأول كان خاصًا — قرار الرؤية للمالك وحده.
 
+
+### جولة التوكن الثاني — تشخيص قاطع: قرائي أيضًا، والحل وصفة دقيقة
+- توكن fine-grained ثانٍ وصل بعد رسالة «كمل»: الـAPI قبِلته (GET /user = ElgendyMan) وGET /repos أظهر حقول permissions بأعلى صلاحيات (push: True) — لكن الدفع رُفض 403 مجددًا، واختبار عزل حاسم استبعد فرضية Workflows: فرع تجريبي من main@9d391cf التزام واحد يمس README فقط (بلا أي ملف CI) رُفض أيضًا.
+- **الدليل الفيصل:** POST /git/refs (كتابة Contents عبر الـAPI) ردّ 403 «Resource not accessible by personal access token» — فالتوكن لا يملك كتابة المحتوى أصلًا؛ حقل permissions في GET /repos يعكس مكانة المالك لا منح التوكن ولا يُعتمد عليه مع fine-grained.
+- **السبب المرجح (نفس الفخ مرتين):** خيار «Public repositories (read-only)» في Repository access (قراءة فقط بالتصميم لأن المستودع عام)، أو عدم تحديد Contents: Read and write وWorkflows: Read and write.
+- **الوصفة الناجحة (أحد خيارين):** (أ) classic: Tokens (classic) → Generate → فعّل repo + workflow فقط — وهو ما نجح فعلًا في الجولة الأولى؛ (ب) fine-grained: Repository access = Only select repositories → اختر ElgendyMan/qiyas (أو All repositories)، ثم Permissions → Contents: Read and write + Workflows: Read and write.
+- مكوّن GitHub في الجلسة يقرأ المستودع لكن دفعه (push_files) يفقد التاريخ (50 التزامًا → التزام واحد) والملفات الثنائية (وثائق PDF) — لا يُستخدم للتسليم.
+- لا تغيير في المحتوى: الرأس ينتظر f73ec5f؛ الحزمة أعيد توليدها بنفس الرأسين بعد توثيق هذه الجولة.
+
 ## (أرشيف سابق محفوظ بالتزاماته)
