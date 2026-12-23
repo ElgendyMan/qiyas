@@ -52,8 +52,17 @@ for (const table of APP_TABLES) {
   await check(`${table}.company_id موجود (العزل)`, found === "1");
 }
 
-const idx = await one("SELECT count(*)::text AS v FROM pg_indexes WHERE schemaname='public' AND tablename <> 'pgmigrations'");
-await check("عدد الفهارس 58", idx === "58", `وجد ${idx}`); // +1 فهرس تذكرة التأكيد (هجرة المرحلة 2)
+// العدد الكلي يتغير مع كل هجرة تضيف/تحذف فهرسًا؛ عند عدم التطابق تُطبع القائمة الفعلية كاملة
+// ليكتشف الفارق فورًا بدل رقم مجرد. آخر تحديث: +1 تذكرة تأكيد الرابط العام (المرحلة 2) و+1 قائمة
+// دعوات الاختبار (المرحلة 4-و: invitations_company_test_status_idx) → 59.
+const EXPECTED_IDX = 59;
+const idxRows = (await pool.query("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname='public' AND tablename <> 'pgmigrations' ORDER BY indexname")).rows;
+const idxOk = idxRows.length === EXPECTED_IDX;
+await check(`عدد الفهارس ${EXPECTED_IDX}`, idxOk, `وجد ${idxRows.length}`);
+if (!idxOk) {
+  console.log("قائمة الفهارس الفعلية في القاعدة:");
+  for (const r of idxRows) console.log(`  ${r.indexname} — ${r.indexdef}`);
+}
 
 const trg = await one("SELECT count(*)::text AS v FROM information_schema.triggers WHERE trigger_schema='public'");
 await check("عدد المحفزات 9", trg === "9", `وجد ${trg}`);
