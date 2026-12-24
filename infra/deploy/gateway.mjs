@@ -58,7 +58,14 @@ function serveStatic(url, res) {
     badRequest(res);
     return;
   }
-  res.writeHead(200, { "content-type": MIME[extname(target)] ?? "application/octet-stream", "cache-control": target.endsWith("index.html") ? "no-store" : "public, max-age=300" });
+  // ترويسات الأمان نفسها التي يضيفها nginx (web.nginx.conf) على كل رد — بما فيها الساكن
+  res.writeHead(200, {
+    "content-type": MIME[extname(target)] ?? "application/octet-stream",
+    "cache-control": target.endsWith("index.html") ? "no-store" : "public, max-age=300",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "strict-origin-when-cross-origin",
+  });
   createReadStream(target)
     .on("error", () => res.destroy())
     .pipe(res);
