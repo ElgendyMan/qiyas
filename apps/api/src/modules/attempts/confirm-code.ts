@@ -8,14 +8,17 @@ import { ERROR_CODES } from "@qiyas/contracts";
 import { hashToken } from "@qiyas/core";
 import type { Pool, PoolClient } from "pg";
 import { DomainError } from "../../shared/domain-error.js";
+import { inTransaction } from "../../shared/transaction.js";
 
 /** صلاحية الكود، تذكرة البدء، مهلة إعادة الإرسال، الحد الأدنى بين الأكواد. */
 export const CONFIRM_CODE_TTL_MIN = 10;
 export const CONFIRM_TICKET_TTL_SEC = 15 * 60;
 export const CONFIRM_RESEND_COOLDOWN_SEC = 30;
-/** حد إرسال الأكواد لكل بريد في نافذة ساعة، ولكل IP كذلك. */
+/** حد إرسال الأكواد لكل بريد في نافذة ساعة، ولكل IP كذلك.
+ * حد الـIP متساهل عمدًا (60 لا 20): مرشحون كثر خلف NAT واحد (شركة/جامعة) يتقدمون في الساعة نفسها
+ * ولا يُحجب مشروع بسبب مسيء واحد؛ والغلاف الخارجي حد المسار نفسه في createApp. */
 export const CONFIRM_PER_EMAIL_HOURLY = 5;
-export const CONFIRM_PER_IP_HOURLY = 20;
+export const CONFIRM_PER_IP_HOURLY = 60;
 export const CONFIRM_MAX_INPUT_ATTEMPTS = 5;
 
 export interface ConfirmDeps {
@@ -38,7 +41,14 @@ function generateCode(): string {
 
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
 
-/** توليد كود للبريد من رابط عام: يعاد الكود نفسه ضمن مهلة إعادة الإرسال (لا بريد جديد لكل ضغطة). */
+/** حد الجهاز لا يطبّق على loopback: حركة الاختبار والتطوير المحلي من الجهاز نفسه لا تمثل جهازًا خارجيًا،
+ * والإنتاج خلف بوابة تكتب X-Forwarded-For (TRUST_PROXY) فلا يظهر loopback في طلب حقيقي أصلًا. */
+const isLoopback = (ip: string) => ip === "::1" || ip === "::ffff:127.0.0.1" || ip.startsWith("127.");
+
+/** توليد كود للبريد من رابط عام: يعاد الكود نفسه ضمن مهلة إعادة الإرسال (لا بريد جديد لكل ضغطة).
+ * (P1-07) حد الإرسال يُحسب من جدول أحداث confirm_code_events — صف لكل إرسال فعلي —
+ * لا من صف المتقدم الوحيد الذي كان يجعل العدد 1 مهما تكرر الإرسال؛ والعدّ تحت قفل صف المتقدم
+ * فلا تتجاوز الطلبات المتزامنة للبريد نفسه الحد المصمم. */
 export async function requestConfirmCode(
   deps: ConfirmDeps,
   input: { companyId: string; email: string; ip: string; companyName: string },
@@ -46,16 +56,14 @@ export async function requestConfirmCode(
   const email = normalizeEmail(input.email);
   const row = (
     await deps.pool.query(
-      `SELECT confirm_code_hash, confirm_sent_at, confirm_expires_at, confirm_attempts,
-              (SELECT count(*)::int FROM candidates cc WHERE cc.company_id = $1 AND lower(cc.email) = $2 AND cc.confirm_sent_at > now() - interval '1 hour') AS email_hourly,
-              (SELECT count(*)::int FROM candidates ci WHERE ci.company_id = $1 AND ci.confirm_ip = $3 AND ci.confirm_sent_at > now() - interval '1 hour') AS ip_hourly
-         FROM candidates WHERE company_id = $1 AND lower(email) = $2`,
-      [input.companyId, email, input.ip],
+      "SELECT confirm_code_hash, confirm_sent_at FROM candidates WHERE company_id = $1 AND lower(email) = $2",
+      [input.companyId, email],
     )
   ).rows[0];
   if (!row) {
     // بريد لم يعرف بعد: يُنشأ صف متقدم (الاسم من البريد) ليسلم الكود — كما تفعل خطوة التعرف؛
     // الرسالة نفسها في الرد (لا كشف) والاختلاف الوحيد أن الكود فعلًا يرسل لصاحب البريد.
+    // (P1-06) هذا الصف مؤقت بطبيعته: بلا محاولة ولا دعوة يُمحى بعد ٢٤ ساعة (مهمة العامل الخلفي).
     await deps.pool.query(
       `INSERT INTO candidates (company_id, email, name) VALUES ($1, $2, $3)
        ON CONFLICT (company_id, lower(email)) DO NOTHING`,
@@ -63,16 +71,29 @@ export async function requestConfirmCode(
     );
     return requestConfirmCode(deps, input);
   }
-  if (Number(row.email_hourly) >= CONFIRM_PER_EMAIL_HOURLY) {
-    fieldError("email", "طلبت أكوادًا كثيرة خلال الساعة؛ انتظر قبل طلب غيرها.", "Too many codes requested this hour; wait before requesting more.");
-  }
-  if (Number(row.ip_hourly) >= CONFIRM_PER_IP_HOURLY) {
-    fieldError("email", "طلبت أكوادًا كثيرة من هذا الجهاز خلال الساعة؛ انتظر قبل طلب غيرها.", "Too many codes from this device this hour; wait before requesting more.");
-  }
-  // ضمن مهلة إعادة الإرسال: لا كود جديد (يفسد حصر المحاولات بإعادة التوليد)
+  // ضمن مهلة إعادة الإرسال: لا كود جديد (يفسد حصر المحاولات بإعادة التوليد) ولا يُحسب إرسالًا
   if (row.confirm_sent_at && Date.now() - new Date(row.confirm_sent_at).getTime() < CONFIRM_RESEND_COOLDOWN_SEC * 1000) {
     return { status: "ok", resent_after_sec: CONFIRM_RESEND_COOLDOWN_SEC };
   }
+  // (P1-07) تسجيل الحدث والتحقق من الحدين تحت قفل صف المتقدم (يسلسل طلبات البريد نفسه):
+  // الخامس يُسجّل ويمر، والسادس داخل الساعة يُرفض — مع تعدد الطلبات المتزامنة كذلك
+  await inTransaction(deps.pool, async (client) => {
+    await client.query("SELECT id FROM candidates WHERE company_id = $1 AND lower(email) = $2 FOR UPDATE", [input.companyId, email]);
+    const counts = (
+      await client.query(
+        `SELECT (SELECT count(*)::int FROM confirm_code_events WHERE company_id = $1 AND email = $2 AND sent_at > now() - interval '1 hour') AS email_hourly,
+                (SELECT count(*)::int FROM confirm_code_events WHERE ip = $3 AND sent_at > now() - interval '1 hour') AS ip_hourly`,
+        [input.companyId, email, input.ip],
+      )
+    ).rows[0];
+    if (Number(counts?.email_hourly) >= CONFIRM_PER_EMAIL_HOURLY) {
+      fieldError("email", "طلبت أكوادًا كثيرة خلال الساعة؛ انتظر قبل طلب غيرها.", "Too many codes requested this hour; wait before requesting more.");
+    }
+    if (!isLoopback(input.ip) && Number(counts?.ip_hourly) >= CONFIRM_PER_IP_HOURLY) {
+      fieldError("email", "طلبت أكوادًا كثيرة من هذا الجهاز خلال الساعة؛ انتظر قبل طلب غيرها.", "Too many codes from this device this hour; wait before requesting more.");
+    }
+    await client.query("INSERT INTO confirm_code_events (company_id, email, ip) VALUES ($1, $2, $3)", [input.companyId, email, input.ip]);
+  });
   const code = generateCode();
   await deps.pool.query(
     `UPDATE candidates
@@ -104,9 +125,12 @@ export async function verifyConfirmCode(
   if (new Date(row.confirm_expires_at).getTime() <= Date.now()) badCode();
   if (Number(row.confirm_attempts) >= CONFIRM_MAX_INPUT_ATTEMPTS) badCode();
   if (hashToken(input.code.trim()) !== row.confirm_code_hash) {
+    // (P1-08) زيادة ذرّية بشرط الحد: طلبات متوازية تقرأ العدد نفسه فكان يمكن أن تتجاوز الخمس؛
+    // الآن لا تتجاوز الزيادة الحد أبدًا (والرد خطأ الكود في كل الأحوال)
     await deps.pool.query(
-      "UPDATE candidates SET confirm_attempts = confirm_attempts + 1, updated_at = now() WHERE company_id = $1 AND lower(email) = $2",
-      [input.companyId, email],
+      `UPDATE candidates SET confirm_attempts = confirm_attempts + 1, updated_at = now()
+        WHERE company_id = $1 AND lower(email) = $2 AND confirm_attempts < $3`,
+      [input.companyId, email, CONFIRM_MAX_INPUT_ATTEMPTS],
     );
     badCode();
   }

@@ -10,7 +10,7 @@ if (!url) {
 }
 
 const TABLES = ["attempt_answers", "attempts", "audit_log", "bank_questions", "candidates", "companies",
-  "company_questions", "email_log", "files", "invitations", "pipeline_events", "staff_users",
+  "company_questions", "confirm_code_events", "email_log", "files", "invitations", "pipeline_events", "staff_users",
   "test_links", "test_notification_mutes", "test_questions", "tests"];
 
 const COLUMNS = [
@@ -37,7 +37,7 @@ const one = async (text) => (await pool.query(text)).rows[0]?.v;
 const APP_TABLES = TABLES.filter((t) => t !== "companies" && t !== "bank_questions");
 
 const tables = (await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name <> 'pgmigrations' ORDER BY 1")).rows.map((r) => r.table_name);
-await check("16 جدولًا بأسمائها (عدا جدول الهجرات pgmigrations)", JSON.stringify(tables) === JSON.stringify(TABLES), tables.join(","));
+await check("17 جدولًا بأسمائها (عدا جدول الهجرات pgmigrations)", JSON.stringify(tables) === JSON.stringify(TABLES), tables.join(","));
 
 const enums = (await pool.query("SELECT typname FROM pg_type WHERE typtype='e' ORDER BY 1")).rows.map((r) => r.typname);
 await check("14 نوعًا معدَّدًا", enums.length === 14, enums.join(","));
@@ -54,8 +54,9 @@ for (const table of APP_TABLES) {
 
 // العدد الكلي يتغير مع كل هجرة تضيف/تحذف فهرسًا؛ عند عدم التطابق تُطبع القائمة الفعلية كاملة
 // ليكتشف الفارق فورًا بدل رقم مجرد. آخر تحديث: +1 تذكرة تأكيد الرابط العام (المرحلة 2) و+1 قائمة
-// دعوات الاختبار (المرحلة 4-و: invitations_company_test_status_idx) → 59.
-const EXPECTED_IDX = 59;
+// دعوات الاختبار (المرحلة 4-و: invitations_company_test_status_idx) → 59، ثم +3 لجدول
+// أحداث إرسال أكواد التأكيد (P1-07: المفتاح الأساسي ونافذتا البريد والـIP) → 62.
+const EXPECTED_IDX = 62;
 const idxRows = (await pool.query("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname='public' AND tablename <> 'pgmigrations' ORDER BY indexname")).rows;
 const idxOk = idxRows.length === EXPECTED_IDX;
 await check(`عدد الفهارس ${EXPECTED_IDX}`, idxOk, `وجد ${idxRows.length}`);

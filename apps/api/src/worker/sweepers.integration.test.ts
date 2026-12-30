@@ -2,7 +2,7 @@ import { hashToken } from "@qiyas/core";
 import { createPool } from "@qiyas/db";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue, reclaimStuckSending, scrubSentPayloads } from "./sweepers.js";
+import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue, purgeOldConfirmEvents, purgeUnconfirmedCandidates, reclaimStuckSending, scrubSentPayloads } from "./sweepers.js";
 
 /** اختبارات تكامل على قاعدة حقيقية بعد الهجرة؛ تعمل فقط إذا حُدِّد DATABASE_URL (كما في خط التكامل).
  * ملاحظة: الدعوة فريدة لكل (اختبار، بريد) فتستخدم كل بذرة بريدًا مختلفًا. */
@@ -174,11 +174,54 @@ describe.skipIf(!url)("العامل الخلفي على قاعدة حقيقية"
     expect(row3.payload.company_name).toBe("شركة");
   });
 
+  it("(P1-06) محو المتقدمين غير المكتملين بعد ٢٤ ساعة، وحفظ من له دعوة أو تذكرة أو محاولة", async () => {
+    const stamp = Date.now();
+    const insert = (email: string, opts: { old: boolean; ticket?: boolean }) =>
+      pool.query(
+        `INSERT INTO candidates (company_id, email, name, created_at, confirm_ticket, confirm_ticket_expires_at)
+         VALUES ($1, $2, 'متقدم غير مكتمل', ${opts.old ? "now() - interval '25 hours'" : "now()"}, $3, $4) RETURNING id`,
+        [ctx.company, email, opts.ticket ? hashToken(`tkt-${email}`) : null, opts.ticket ? new Date(Date.now() + 600_000) : null],
+      );
+    const gone = (await insert(`purge-gone-${stamp}@m0.test`, { old: true })).rows[0].id;
+    const keptFresh = (await insert(`purge-fresh-${stamp}@m0.test`, { old: false })).rows[0].id;
+    const keptTicket = (await insert(`purge-ticket-${stamp}@m0.test`, { old: true, ticket: true })).rows[0].id;
+    const keptInvited = (await insert(`purge-invited-${stamp}@m0.test`, { old: true })).rows[0].id;
+    await pool.query(
+      `INSERT INTO invitations (company_id, test_id, candidate_id, candidate_email, token_hash, status, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 'sent', now() + interval '2 days')`,
+      [ctx.company, ctx.test, keptInvited, `purge-invited-${stamp}@m0.test`, hashToken(`purge-${stamp}`)],
+    );
+    const purged = await purgeUnconfirmedCandidates(pool);
+    expect(purged).toBeGreaterThanOrEqual(1);
+    const alive = async (id: string) => Number((await pool.query("SELECT count(*)::int AS n FROM candidates WHERE id = $1", [id])).rows[0].n);
+    expect(await alive(gone)).toBe(0); // بلا غرض قائم: مُحي بعد ٢٤ ساعة
+    expect(await alive(keptFresh)).toBe(1); // حديث: لم تُطاله المهلة بعد
+    expect(await alive(keptTicket)).toBe(1); // مثبت البريد ولم تبدأ مهلته
+    expect(await alive(keptInvited)).toBe(1); // مدعو: غرض قائم
+  });
+
+  it("(P1-07) أحداث إرسال الأكواد خارج نافذة الساعة تُمحى وما داخلها يبقى", async () => {
+    const stamp = Date.now();
+    await pool.query(
+      `INSERT INTO confirm_code_events (company_id, email, ip, sent_at) VALUES
+        ($1, 'ev-old-${stamp}@m0.test', '192.0.2.9', now() - interval '3 hours'),
+        ($1, 'ev-new-${stamp}@m0.test', '192.0.2.9', now() - interval '30 minutes')`,
+      [ctx.company],
+    );
+    const purged = await purgeOldConfirmEvents(pool);
+    expect(purged).toBeGreaterThanOrEqual(1);
+    const kept = await pool.query("SELECT count(*)::int AS n FROM confirm_code_events WHERE company_id = $1 AND email = $2", [ctx.company, `ev-new-${stamp}@m0.test`]);
+    expect(kept.rows[0].n).toBe(1);
+    const gone = await pool.query("SELECT count(*)::int AS n FROM confirm_code_events WHERE company_id = $1 AND email = $2", [ctx.company, `ev-old-${stamp}@m0.test`]);
+    expect(gone.rows[0].n).toBe(0);
+  });
+
   afterAll(async () => {
     if (pool) {
       // حذف الأبناء قبل الأب: المخطط لا يسمح بحذف شركة لها أعضاء أو اختبارات بلا CASCADE (عمدًا)
       const id = ctx.company;
       if (id) {
+        await pool.query("DELETE FROM confirm_code_events WHERE company_id = $1", [id]);
         await pool.query("DELETE FROM email_log WHERE company_id = $1", [id]);
         await pool.query("DELETE FROM attempt_answers WHERE attempt_id IN (SELECT id FROM attempts WHERE company_id = $1)", [id]);
         await pool.query("DELETE FROM attempts WHERE company_id = $1", [id]);

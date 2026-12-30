@@ -327,7 +327,9 @@ export async function applyIdentity(pool: Pool, token: string, body: ApplyIdenti
     }
     return { confirmation_required: true };
   }
-  // بريد جديد كليًا: يُنشأ صف متقدم (الاسم من البريد) ليسلم الكود أولًا — لا كشف قبل التأكيد
+  // بريد جديد كليًا: يُنشأ صف متقدم (الاسم من البريد) ليسلم الكود أولًا — لا كشف قبل التأكيد.
+  // (P1-06) الصف مؤقت بطبيعته: البريد وحده لتسليم الكود ومنع الإساءة، ويُمحى بعد ٢٤ ساعة
+  // إن لم تكتمل محاولة (مهمة العامل الخلفي) — لا بيانات دائمة قبل الموافقة والبدء.
   await pool.query(
     `INSERT INTO candidates (company_id, email, name) VALUES ($1, $2, $3)
      ON CONFLICT (company_id, lower(email)) DO NOTHING`,

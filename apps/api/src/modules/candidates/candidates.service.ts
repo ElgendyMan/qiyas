@@ -21,7 +21,7 @@ import { audit } from "../../shared/audit.js";
 import { DomainError } from "../../shared/domain-error.js";
 import { fieldError } from "../../shared/field-error.js";
 import { inTransaction } from "../../shared/transaction.js";
-import { deleteFile, storeFile } from "../files/files.service.js";
+import { deleteFileBytes, softDeleteFile, storeFile } from "../files/files.service.js";
 import { pipelineTimeline } from "../results/results.service.js";
 
 const iso = (value: unknown): string | null => (value ? new Date(value as string).toISOString() : null);
@@ -137,7 +137,9 @@ export async function changeStage(
   });
 }
 
-/** رفع سيرة المتقدم (US-C16): PDF أو DOCX حتى 5 ميغابايت، والرفع الجديد يستبدل القديم ويحذفه من التخزين. */
+/** رفع سيرة المتقدم (US-C16): PDF أو DOCX حتى 5 ميغابايت، والرفع الجديد يستبدل القديم ويحذفه من التخزين.
+ * (P1-05) محو بايتات السبيرة القديمة بعد COMMIT لا قبله: فشل الاعتماد يُبقي الملف القديم سليمًا
+ * مع تراجع السجلات، وفشل المعاملة بعد الكتابة يمحو الملف الجديد فلا يبقى يتيمًا. */
 export async function uploadCv(
   pool: Pool,
   storageDir: string,
@@ -149,42 +151,56 @@ export async function uploadCv(
   if (input.bytes.length === 0 || input.bytes.length > 5 * 1024 * 1024) {
     throw fieldError([{ field: "cv", message_ar: "حجم الملف حتى 5 ميغابايت.", message_en: "The file must be at most 5 MB." }]);
   }
-  return inTransaction(pool, async (client) => {
-    const candidate = (await client.query("SELECT id, cv_file_id FROM candidates WHERE company_id = $1 AND id = $2 FOR UPDATE", [input.companyId, input.candidateId])).rows[0];
-    if (!candidate) throw new DomainError(ERROR_CODES.NOT_FOUND);
-    const stored = await storeFile(client, {
-      companyId: input.companyId,
-      uploadedBy: input.uploaderId,
-      kind: "cv",
-      bytes: input.bytes,
-      mime: input.mime,
-      originalFilename: (input.filename ?? "").split(/[\\/]/).pop()?.slice(0, 200) || undefined,
-      storageDir,
+  // مفتاح الملف الجديد المكتوب على القرص: إن فشلت المعاملة بعد كتابته مُحي فلا يتيم بلا سجل
+  let writtenKey: string | null = null;
+  try {
+    return await inTransaction(pool, async (client, { afterCommit }) => {
+      const candidate = (await client.query("SELECT id, cv_file_id FROM candidates WHERE company_id = $1 AND id = $2 FOR UPDATE", [input.companyId, input.candidateId])).rows[0];
+      if (!candidate) throw new DomainError(ERROR_CODES.NOT_FOUND);
+      const stored = await storeFile(client, {
+        companyId: input.companyId,
+        uploadedBy: input.uploaderId,
+        kind: "cv",
+        bytes: input.bytes,
+        mime: input.mime,
+        originalFilename: (input.filename ?? "").split(/[\\/]/).pop()?.slice(0, 200) || undefined,
+        storageDir,
+      });
+      writtenKey = stored.storage_key;
+      await client.query("UPDATE candidates SET cv_file_id = $3, updated_at = now() WHERE company_id = $1 AND id = $2", [
+        input.companyId,
+        input.candidateId,
+        stored.id,
+      ]);
+      await audit(client, {
+        companyId: input.companyId,
+        actorType: "staff",
+        actorId: input.uploaderId,
+        action: "candidate.cv",
+        entity: "candidate",
+        entityId: input.candidateId,
+        meta: { file_id: stored.id },
+      });
+      // تعليم القديم محذوفًا ناعمًا داخل المعاملة، ومحو بايتاته بعد الاعتماد فقط:
+      // فشل COMMIT يُبقي الملف القديم على القرص مع تراجع كل السجلات فلا تُفقد سيرة أحد
+      if (candidate.cv_file_id) {
+        const oldKey = await softDeleteFile(client, String(candidate.cv_file_id));
+        if (oldKey) afterCommit(() => deleteFileBytes(storageDir, oldKey));
+      }
+      return {
+        cv: {
+          id: String(stored.id),
+          filename: (input.filename ?? "").split(/[\\/]/).pop()?.slice(0, 200) || "cv",
+          byte_size: Number(stored.byte_size),
+          mime: input.mime as CvFileInfo["mime"],
+        },
+      };
     });
-    await client.query("UPDATE candidates SET cv_file_id = $3, updated_at = now() WHERE company_id = $1 AND id = $2", [
-      input.companyId,
-      input.candidateId,
-      stored.id,
-    ]);
-    await audit(client, {
-      companyId: input.companyId,
-      actorType: "staff",
-      actorId: input.uploaderId,
-      action: "candidate.cv",
-      entity: "candidate",
-      entityId: input.candidateId,
-      meta: { file_id: stored.id },
-    });
-    if (candidate.cv_file_id) await deleteFile(client, storageDir, String(candidate.cv_file_id));
-    return {
-      cv: {
-        id: String(stored.id),
-        filename: (input.filename ?? "").split(/[\\/]/).pop()?.slice(0, 200) || "cv",
-        byte_size: Number(stored.byte_size),
-        mime: input.mime as CvFileInfo["mime"],
-      },
-    };
-  });
+  } catch (error) {
+    // المعاملة تراجعت (قبل الاعتماد أو عنده): سجل الملف الجديد غير موجود فتُمحى بايتاته فلا يتيم
+    if (writtenKey) await deleteFileBytes(storageDir, writtenKey).catch(() => {});
+    throw error;
+  }
 }
 
 /** رابط تحميل السيرة موقّعًا (US-C16 و9.2): ينتهي بعد 15 دقيقة من إصداره. */
@@ -212,7 +228,7 @@ export async function deleteCandidate(
   storageDir: string,
   input: { companyId: string; actorId: string; candidateId: string },
 ): Promise<DeletedResponse> {
-  return inTransaction(pool, async (client) => {
+  return inTransaction(pool, async (client, { afterCommit }) => {
     const candidate = (
       await client.query("SELECT id, cv_file_id, lower(email) AS email FROM candidates WHERE company_id = $1 AND id = $2 FOR UPDATE", [input.companyId, input.candidateId])
     ).rows[0];
@@ -247,10 +263,12 @@ export async function deleteCandidate(
       await client.query("DELETE FROM email_log WHERE company_id = $1 AND lower(to_email) = $2", [input.companyId, candidate.email]);
     }
     await client.query("DELETE FROM candidates WHERE company_id = $1 AND id = $2", [input.companyId, input.candidateId]);
+    // (P1-05) حذف سجل السيرة داخل المعاملة، ومحو بايتاته بعد الاعتماد فقط:
+    // تراجع الحذف (أي فشل قبله) يُبقي الملف على القرص مع السجلات كما كانت
     if (candidate.cv_file_id) {
       const storageKey = (await client.query("SELECT storage_key FROM files WHERE id = $1", [candidate.cv_file_id])).rows[0]?.storage_key;
       await client.query("DELETE FROM files WHERE id = $1", [candidate.cv_file_id]);
-      if (storageKey) await rm(join(storageDir, storageKey), { force: true });
+      if (storageKey) afterCommit(() => rm(join(storageDir, storageKey), { force: true }));
     }
     return { id: input.candidateId, deleted: true };
   });

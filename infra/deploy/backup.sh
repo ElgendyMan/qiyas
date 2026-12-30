@@ -19,13 +19,31 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 
 pg_dump "$DATABASE_URL" | gzip > "$BACKUP_DIR/qiyas-$STAMP.sql.gz"
 
-# (المرحلة 4-و) الملفات المرفوعة (شعارات وسِيَر) جزء من البيانات: تُنسخ مع القاعدة
+# (المرحلة 4-و، ثم P1-10 من تدقيق الإنتاج) الملفات المرفوعة (شعارات وسِيَر) جزء من البيانات:
+# تُنسخ مع القاعدة، وفشل الأرشفة يفشل النسخة كاملة (لا `|| true` يعلن النجاح بعد فشل صامت)،
+# ومعها جرد عدد الملفات وحجمها وبصمة الأرشفة يُطابقها تمرين الاستعادة.
 STORAGE_DIR="${STORAGE_DIR:-/var/lib/qiyas/storage}"
 if [ -d "$STORAGE_DIR" ]; then
-  if [ -d "$STORAGE_DIR/logo" ] || [ -d "$STORAGE_DIR/cv" ]; then
-    tar -czf "$BACKUP_DIR/qiyas-files-$STAMP.tar.gz" -C "$STORAGE_DIR" logo cv 2>/dev/null || true
+  FILE_DIRS=""
+  [ -d "$STORAGE_DIR/logo" ] && FILE_DIRS="logo"
+  [ -d "$STORAGE_DIR/cv" ] && FILE_DIRS="$FILE_DIRS cv"
+  if [ -n "$FILE_DIRS" ]; then
+    # shellcheck disable=SC2086 — عناصر منفصلة بلا اقتباس عمدًا
+    tar -czf "$BACKUP_DIR/qiyas-files-$STAMP.tar.gz" -C "$STORAGE_DIR" $FILE_DIRS
+    FILE_COUNT="$(tar -tzf "$BACKUP_DIR/qiyas-files-$STAMP.tar.gz" | grep -vc '/$' || true)"
+    FILE_BYTES="$(du -sb "$BACKUP_DIR/qiyas-files-$STAMP.tar.gz" | cut -f1)"
+    FILE_SHA="$(sha256sum "$BACKUP_DIR/qiyas-files-$STAMP.tar.gz" | cut -d' ' -f1)"
+    {
+      echo "files $FILE_COUNT"
+      echo "bytes $FILE_BYTES"
+      echo "sha256 $FILE_SHA"
+    } > "$BACKUP_DIR/qiyas-files-$STAMP.manifest"
     find "$BACKUP_DIR" -name "qiyas-files-*.tar.gz" -mtime +7 -delete
-    echo "files backup done: qiyas-files-$STAMP.tar.gz"
+    find "$BACKUP_DIR" -name "qiyas-files-*.manifest" -mtime +7 -delete
+    echo "files backup done: qiyas-files-$STAMP.tar.gz ($FILE_COUNT files)"
+  else
+    echo "backup failed: STORAGE_DIR موجود بلا مجلدات logo/cv — لا يُعلن نجاح نسخة ملفات لم تُؤرشف" >&2
+    exit 1
   fi
 fi
 

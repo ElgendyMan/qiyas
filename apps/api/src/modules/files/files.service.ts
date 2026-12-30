@@ -52,8 +52,20 @@ export async function readFileBytes(db: Db, storageDir: string, fileId: string):
   return { bytes: await readFile(join(storageDir, row.storage_key)), mime: row.mime, filename: row.original_filename ?? null };
 }
 
-/** يحذف ملفًا حذفًا ناعمًا: يُعلَّم في السجل فلا يُقرأ بعدها، وتُمحى بايتاته من التخزين. */
-export async function deleteFile(db: Db, storageDir: string, fileId: string): Promise<void> {
+/** حذف ناعم داخل المعاملة (P1-05): يُعلَّم السجل فلا يُقرأ بعدها، ويُعاد مفتاح التخزين
+ * لتمحى بايتاته بعد نجاح COMMIT (لا داخلها) — تراجع المعاملة يترك الملف سليمًا كما كان. */
+export async function softDeleteFile(db: Db, fileId: string): Promise<string | null> {
   const row = (await db.query("UPDATE files SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING storage_key", [fileId])).rows[0];
-  if (row) await rm(join(storageDir, row.storage_key), { force: true });
+  return row?.storage_key ?? null;
+}
+
+/** محو بايتات ملف من التخزين — عمل القرص الوحيد هنا: يُستدعى بعد اعتماد المعاملة فقط. */
+export async function deleteFileBytes(storageDir: string, storageKey: string): Promise<void> {
+  await rm(join(storageDir, storageKey), { force: true });
+}
+
+/** يحذف ملفًا حذفًا ناعمًا (اتصال مستقل بلا معاملة): تعليم السجل ثم محو البايتات. */
+export async function deleteFile(db: Db, storageDir: string, fileId: string): Promise<void> {
+  const storageKey = await softDeleteFile(db, fileId);
+  if (storageKey) await deleteFileBytes(storageDir, storageKey);
 }

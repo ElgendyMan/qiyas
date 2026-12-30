@@ -49,6 +49,28 @@ export async function reclaimStuckSending(pool: Pool, stuckMinutes = SENDING_STU
   return result.rowCount ?? 0;
 }
 
+/** (P1-06 من تدقيق الإنتاج) محو المتقدمين غير المكتملين: من كتب بريدًا لتسليم كود التأكيد
+ * ثم لم يبدأ محاولة ولم يُدعَ ولم تُرفع له سيرة — صفه بيانات شخصية بلا غرض قائم،
+ * يُمحى بعد ٢٤ ساعة فلا تتراكم سجلات لمن لم يوافق ولم يبدأ. */
+export async function purgeUnconfirmedCandidates(pool: Pool, hours = 24): Promise<number> {
+  const result = await pool.query(
+    `DELETE FROM candidates c
+      WHERE c.created_at < now() - make_interval(hours => $1::int)
+        AND c.cv_file_id IS NULL
+        AND c.confirm_ticket IS NULL
+        AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.company_id = c.company_id AND a.candidate_id = c.id)
+        AND NOT EXISTS (SELECT 1 FROM invitations i WHERE i.company_id = c.company_id AND i.candidate_id = c.id)`,
+    [hours],
+  );
+  return result.rowCount ?? 0;
+}
+
+/** (P1-07) أحداث إرسال أكواد التأكيد خارج نافذة الساعة لم تعد داخلة في أي حد — تُمحى دوريًا. */
+export async function purgeOldConfirmEvents(pool: Pool, hours = 2): Promise<number> {
+  const result = await pool.query("DELETE FROM confirm_code_events WHERE sent_at < now() - make_interval(hours => $1::int)", [hours]);
+  return result.rowCount ?? 0;
+}
+
 /** بعد الحالة النهائية تمسح الروابط والرموز وكود تأكيد البريد من الحمولة: لا يبقى سر صالح (أو كود مكشوف) في سجل البريد. */
 export async function scrubSentPayloads(pool: Pool): Promise<number> {
   const result = await pool.query(

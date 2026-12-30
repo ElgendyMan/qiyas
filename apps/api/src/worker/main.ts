@@ -7,7 +7,7 @@ import { readConfig } from "../app/config.js";
 import { buildLogger } from "../app/logger.js";
 import { renderEmail } from "../shared/email-templates.js";
 import { sendSmtpMail } from "../shared/smtp.js";
-import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue, reclaimStuckSending, type SendEmail, scrubSentPayloads } from "./sweepers.js";
+import { closeExpiredAttempts, closeExpiredInvitations, processEmailQueue, purgeOldConfirmEvents, purgeUnconfirmedCandidates, reclaimStuckSending, type SendEmail, scrubSentPayloads } from "./sweepers.js";
 
 const config = readConfig();
 if (!config.databaseUrl) {
@@ -91,6 +91,13 @@ async function tick(): Promise<void> {
     // بعد الحالة النهائية: تمسح الروابط والرموز من الحمولات (لا تظل روابط حية في سجل البريد)
     const scrubbed = await scrubSentPayloads(pool);
     if (scrubbed) logger.info({ scrubbed }, "sent payloads scrubbed");
+  }
+  // (P1-06 وP1-07) مرة كل ساعة تقريبًا (كل ٧٢٠ دورة من ٥ ث): محو المتقدمين غير المكتملين بعد ٢٤ ساعة
+  // وأحداث إرسال الأكواد خارج نافذة الحدود — بيانات شخصية بلا غرض قائم لا تبقى
+  if (ticks % 720 === 0) {
+    const purgedCandidates = await purgeUnconfirmedCandidates(pool);
+    const purgedEvents = await purgeOldConfirmEvents(pool);
+    if (purgedCandidates || purgedEvents) logger.info({ purgedCandidates, purgedEvents }, "privacy purge removed stale candidate rows and old confirm events");
   }
   // نبضة كل ستين دورة (المراقبة 7.3): غيابها عشر دقائق يعني أن العامل توقف عن العمل
   if (ticks % 60 === 0) logger.info({ tick: ticks, pid: process.pid }, "worker heartbeat");

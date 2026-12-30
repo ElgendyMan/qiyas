@@ -149,7 +149,8 @@ export function ApplyPage({ token }: { token: string }) {
   const ticketFor = (candidateEmail: string | undefined): string | undefined =>
     confirmTicket.current && confirmTicket.current.email.trim().toLowerCase() === (candidateEmail ?? "").trim().toLowerCase() ? confirmTicket.current.ticket : undefined;
 
-  /** خطوة التعرف: الاسم والبريد فقط — ولا يُحفظ شيء قبل الموافقة والبدء (US-R1). */
+  /** خطوة التعرف: الاسم والبريد فقط. (P1-06) البريد يُحفظ مؤقتًا لتسليم كود التأكيد
+   * ومنع الإساءة ويُمحى بعد ٢٤ ساعة إن لم تكتمل محاولة — ولا تُحفظ بيانات أخرى قبل الموافقة والبدء (US-R1). */
   async function identify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIdentityError(null);
@@ -367,6 +368,8 @@ export function ApplyPage({ token }: { token: string }) {
             <form onSubmit={identify} className="space-y-4">
               <Field label={t("apply.f_name")} value={name} maxLength={120} autoComplete="name" dir="auto" onChange={(event) => setName(event.target.value)} error={identityFieldError("candidate_name")} />
               <Field label={t("apply.f_email")} type="email" required value={email} maxLength={254} autoComplete="email" dir="ltr" onChange={(event) => setEmail(event.target.value)} error={identityFieldError("candidate_email")} />
+              {/* (P1-06) صريح قبل الإدخال: ما يُحفظ قبل الموافقة ولماذا وإلى متى */}
+              <p className="text-xs text-slate-500">{t("apply.identityStorage")}</p>
               <ErrorBanner text={identityBanner?.text} />
               <button type="submit" disabled={busy} className={PRIMARY}>
                 {t("apply.continue")}

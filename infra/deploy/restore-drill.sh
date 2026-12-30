@@ -45,11 +45,23 @@ psql "$DATABASE_URL" -c "CREATE DATABASE $DRILL_DATABASE" >/dev/null
 gunzip -c "$LATEST" | psql "$DRILL_URL" >/dev/null
 echo "[PASS] استعادة النسخة إلى قاعدة الفحص $DRILL_DATABASE"
 
-# (المرحلة 4-و) استعادة الملفات المرفوعة إن كانت نسخة الملفات موجودة
+# (المرحلة 4-و، ثم P1-10) استعادة الملفات المرفوعة مع التحقق من جرد النسخة:
+# وجود الأرشيفة يُثبت بمطابقة بصمته وعدد ملفاته، وغيابه يُقبل فقط إن أثبت النسخُ أن التخزين كان فارغًا فعلًا
 if [ -f "$FILES_ARCHIVE" ]; then
+  FILES_MANIFEST="${FILES_ARCHIVE%.tar.gz}.manifest"
   mkdir -p "$STORAGE_DIR"
   if tar -xzf "$FILES_ARCHIVE" -C "$STORAGE_DIR" 2>/dev/null; then
     echo "[PASS] استعادة الملفات المرفوعة إلى $STORAGE_DIR"
+    if [ -f "$FILES_MANIFEST" ]; then
+      EXPECTED_SHA="$(sed -n 's/^sha256 //p' "$FILES_MANIFEST")"
+      ACTUAL_SHA="$(sha256sum "$FILES_ARCHIVE" | cut -d' ' -f1)"
+      EXPECTED_COUNT="$(sed -n 's/^files //p' "$FILES_MANIFEST")"
+      ACTUAL_COUNT="$(find "$STORAGE_DIR/logo" "$STORAGE_DIR/cv" -type f 2>/dev/null | wc -l | tr -d ' ')"
+      if [ "$EXPECTED_SHA" = "$ACTUAL_SHA" ]; then echo "[PASS] بصمة نسخة الملفات تطابق وقت النسخ"; else echo "[FAIL] بصمة نسخة الملفات تغيرت ($FILES_ARCHIVE)"; FAILED=1; fi
+      if [ "$EXPECTED_COUNT" = "$ACTUAL_COUNT" ]; then echo "[PASS] الملفات المرفوعة: $ACTUAL_COUNT كما كانت وقت النسخ"; else echo "[FAIL] الملفات المرفوعة: الجرد $EXPECTED_COUNT والاستعادة $ACTUAL_COUNT"; FAILED=1; fi
+    else
+      echo "[FAIL] لا جرد لنسخة الملفات ($FILES_MANIFEST) — نسخة أقدم من إصلاح P1-10؛ أعد تشغيل backup.sh"; FAILED=1
+    fi
   else
     echo "[FAIL] فك ضغط نسخة الملفات فشل ($FILES_ARCHIVE)"; FAILED=1
   fi
