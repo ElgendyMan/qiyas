@@ -42,8 +42,38 @@ jobs:
       - run: pnpm --filter @qiyas/web build
       - run: pnpm audit --prod
       - run: pnpm exec biome check apps packages
-      - name: "بناء صورة الإنتاج (بناء القفل ثم تبعيات إنتاج ومستخدم غير جذري)"
-        run: docker build -f infra/Dockerfile -t qiyas-api:ci-head .
+      - name: "بناء صورة الإنتاج (بناء القفل ثم تبعيات إنتاج ومستخدم غير جذري) وفحص compose الإنتاج (المتغيرات الإلزامية تُحل بلا أسرار حقيقية)"
+        run: |
+          docker build -f infra/Dockerfile -t qiyas-api:ci-head .
+          docker build -f infra/Dockerfile --target web -t qiyas-web:ci-head .
+          docker compose -f infra/docker-compose.prod.yml config > /dev/null
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
+          WEB_BASE_URL: https://qiyas.example.com
+          SMTP_HOST: smtp.example.com
+          SMTP_USER: ci
+          SMTP_PASS: ci
+          SMTP_FROM: Qiyas <noreply@example.com>
+          DOMAIN: qiyas.example.com
+      # (تكامل compose) تشغيل حقيقي داخل Docker بلا Caddy (لا شهادة لنطاق وهمي): القاعدة ثم الخدمة حتى صحتها
+      # (هجرات وبذر داخل الحاوية)، فالواجهة، ثم فحص الجاهزية عبر سلسلة nginx→API كاملة داخل شبكة compose.
+      - name: "تشغيل compose (db + api + web) والتحقق من /readyz عبر nginx داخل الشبكة"
+        run: |
+          docker compose -f infra/docker-compose.prod.yml up -d --wait db api web
+          echo "api  /readyz:"; docker compose -f infra/docker-compose.prod.yml exec -T api wget -qO- http://127.0.0.1:8080/readyz
+          echo; echo "web  /readyz (nginx → api):"; docker compose -f infra/docker-compose.prod.yml exec -T web wget -qO- http://127.0.0.1/readyz
+          echo; echo "web  / (title):"; docker compose -f infra/docker-compose.prod.yml exec -T web wget -qO- http://127.0.0.1/ | grep -o '<title>[^<]*</title>'
+          echo "api→web(/api/auth/login) → nginx → api: 400 المتوقع للتحقق"; docker compose -f infra/docker-compose.prod.yml exec -T api node -e "fetch('http://web/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(async r=>{console.log(r.status, await r.text());process.exit(r.status===400?0:1)})"
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
+          WEB_BASE_URL: https://qiyas.example.com
+          SMTP_HOST: smtp.example.com
+          SMTP_USER: ci
+          SMTP_PASS: ci
+          SMTP_FROM: Qiyas <noreply@example.com>
+          DOMAIN: qiyas.example.com
 
   e2e:
     # (المرحلة 5-ج، س6) e2e حقيقي: قاعدة + هجرات + بذر، ثم Playwright — والحزمة تُشغّل بيئتها بنفسها

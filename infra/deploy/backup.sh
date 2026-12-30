@@ -41,6 +41,10 @@ if [ -d "$STORAGE_DIR" ]; then
     find "$BACKUP_DIR" -name "qiyas-files-*.tar.gz" -mtime +7 -delete
     find "$BACKUP_DIR" -name "qiyas-files-*.manifest" -mtime +7 -delete
     echo "files backup done: qiyas-files-$STAMP.tar.gz ($FILE_COUNT files)"
+  elif [ -z "$(ls -A "$STORAGE_DIR" 2>/dev/null)" ]; then
+    # (تكامل compose الإنتاج) تخزين جديد فارغ تمامًا قبل أول شعار أو سيرة: لا ملفات لتُؤرشف فيُذكر ذلك
+    # ولا يُعد فشلًا. أما مجلد فيه محتوى بلا logo/cv فهو شك في التخطيط يُعلن فشلًا (P1-10 فوق).
+    echo "files backup skipped: storage empty (no uploads yet)"
   else
     echo "backup failed: STORAGE_DIR موجود بلا مجلدات logo/cv — لا يُعلن نجاح نسخة ملفات لم تُؤرشف" >&2
     exit 1

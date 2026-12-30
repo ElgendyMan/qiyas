@@ -5,7 +5,7 @@
  * 2) كل مفتاح نصي مستخدم في الواجهة t("…") موجود — المفتاح الناقص يظهر للمستخدم كمسار خام.
  * 3) المفاتيح التي لم يُعثر على استخدام لها تُنبَّه عليها (المفاتيح الديناميكية تُحسب ببادئتها).
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,7 +21,7 @@ function flatten(obj, prefix = "", out = new Set()) {
 const src = fileURLToPath(new URL("../apps/web/src/", import.meta.url));
 const raw = { ar: JSON.parse(readFileSync(join(src, "i18n/ar.json"), "utf8")), en: JSON.parse(readFileSync(join(src, "i18n/en.json"), "utf8")) };
 const dicts = { ar: flatten(raw.ar), en: flatten(raw.en) };
-const valueOf = (dict, key) => key.split(".").reduce((node, part) => (node == null ? undefined : node[part]), dict);
+const lookup = (dict, key) => key.split(".").reduce((node, part) => (node == null ? undefined : node[part]), dict);
 
 /** ملفات الواجهة دون ملفات الاختبار (لا واجهة فيها). */
 function walk(dir, out = []) {
@@ -65,7 +65,7 @@ for (const key of [...used]) {
 
 const empty = Object.keys(dicts).flatMap((lang) =>
   [...dicts[lang]].filter((key) => {
-    const value = valueOf(raw[lang], key);
+    const value = lookup(raw[lang], key);
     return typeof value !== "string" || value.trim() === "";
   }).map((key) => `${lang}:${key}`),
 );

@@ -1,6 +1,6 @@
 # (المرحلة 5-أ) compose إنتاج مستقل — لا قيمة افتراضية معروفة لأي سر،
-# ولا منافذ للقاعدة أو الـAPI: الشفرة العلوية الوحيدة nginx (80). البوابة
-# الداخلية عبر شبكة compose فقط. انسخ infra/deploy/.env.example إلى .env واملأه.
+# ولا منافذ للقاعدة أو الـAPI: المنفذان العلويان الوحيدان Caddy (80/443 بشهادة HTTPS تلقائية)
+# يمرر إلى nginx فالخدمة عبر شبكة compose فقط. انسخ infra/deploy/.env.example إلى .env واملأه.
 services:
   db:
     image: postgres:16-alpine
@@ -38,6 +38,14 @@ services:
       SMTP_FROM: ${SMTP_FROM:?SMTP_FROM مطلوب}
       SMTP_EHLO_NAME: ${SMTP_EHLO_NAME:-}
     command: sh -c "pnpm migrate up && pnpm seed:bank && pnpm --filter @qiyas/api start"
+    # الجاهزية = الهجرات والبذر تمّا والقاعدة تُجيب (الأمر أعلاه يبدأ الخدمة بعدهما)؛ يعتمد عليها
+    # backup وmonitor فينتظران مخططًا مكتملًا بدل نسخ قاعدة فارغة عند الإقلاع الأول
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
     volumes:
       - storage:/app/storage
     depends_on:
@@ -111,6 +119,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      api:
+        condition: service_healthy
     restart: unless-stopped
 
   # Checks readiness, mail queue, storage and today's backup every 5 minutes.
@@ -129,7 +139,8 @@ services:
       - ./backups:/backups:ro
       - storage:/app/storage:ro
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:

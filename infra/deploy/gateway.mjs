@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createReadStream, existsSync, statSync } from "node:fs";
 /**
  * بوابة الإنتاج المصغّرة (بيئة التحضير بلا Docker): تنفذ سلوك infra/web.nginx.conf حرفيًا —
  * تخدم بناء الواجهة الثابت وتحوّل كل ما تحت /api إلى خدمة الواجهة الخلفية (بلا شرطة زائدة
@@ -8,7 +9,6 @@
  * الاختبار في الصناديق التي لا nginx فيها، وبنفس السلوك المطلوب من الوكيل.
  */
 import { createServer } from "node:http";
-import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 
 const PORT = Number(process.env.GATEWAY_PORT ?? 3000);

@@ -26,7 +26,9 @@
 
 ### Docker Compose (خادم واحد)
 
-اضبط `DOMAIN` (سجل DNS يشير إلى الخادم) و`WEB_BASE_URL=https://<DOMAIN>` في `.env`، ثم من `infra/`: `docker compose -f docker-compose.prod.yml --env-file .env up -d --build`. الواجهة تُبنى داخل الصورة، وCaddy يوفر HTTPS، وخدمة `backup` تحفظ نسخة يومية في `infra/backups/` (انقلها خارج الخادم).
+اضبط `DOMAIN` (سجل DNS يشير إلى الخادم) و`WEB_BASE_URL=https://<DOMAIN>` في `.env`، ثم من `infra/`: `docker compose -f docker-compose.prod.yml --env-file .env up -d --build`. الواجهة تُبنى داخل الصورة، وCaddy يوفر HTTPS، وخدمة `backup` تحفظ نسخة يومية في `infra/backups/` (انقلها خارج الخادم)، وخدمة `monitor` تفحص الجاهزية والطابور والتخزين ونسخة اليوم كل 5 دقائق (تنبيه إلى `ALERT_WEBHOOK_URL` إن ضُبط). السلسلة: Caddy → nginx (الواجهة و`/api`) → الخدمة؛ nginx يمرر `X-Forwarded-Proto` من Caddy فترى الخدمة https الصحيح.
+
+**الفحص على النطاق:** `https://<DOMAIN>/readyz` يصل إلى الخدمة عبر nginx (يعيد 503 إن لم تكن القاعدة جاهزة) — يصلح لمراقب خارجي. `docker compose ps` يعرض `api` بصحة `healthy` بعد اكتمال الهجرات والبذر، وعليه ينتظر `backup` قبل أول نسخة فلا تُنسخ قاعدة بلا مخطط.
 
 ### الرجوع (خط 7.2)
 
