@@ -36,7 +36,7 @@ const warmup = () => { for (const page of PRELOAD) void page; };
 /** صفحات المتقدم (US-R1): تعمل بلا جلسة، وبلا قائمة الموظفين ولا شعار «سري» — فالمتقدم ليس من الشركة. */
 const CANDIDATE_PREFIXES = ["/apply/", "/attempt/"];
 const isCandidateRoute = (path: string) => CANDIDATE_PREFIXES.some((prefix) => path.startsWith(prefix));
-const NAV = "rounded-lg px-3 py-1.5 hover:bg-slate-100";
+const GHOST = "rounded-lg border border-slate-600 px-3 py-1.5 text-sm text-slate-100 hover:bg-slate-800";
 
 export function App() {
   const { t, lang, switchTo } = useI18n();
@@ -80,8 +80,8 @@ export function App() {
 
   function homeCard(path: string, title: string, body: string) {
     return (
-      <button type="button" onClick={() => navigate(path)} className="w-full rounded-2xl border border-slate-200 bg-white p-5 text-start hover:border-sky-300">
-        <h2 className="font-bold text-sky-700">{title}</h2>
+      <button type="button" onClick={() => navigate(path)} className="w-full rounded-2xl border border-slate-200 bg-white p-6 text-start hover:border-sky-600 hover:bg-sky-50">
+        <h2 className="text-lg font-bold text-sky-800">{title}</h2>
         <p className="mt-1 text-sm text-slate-500">{body}</p>
       </button>
     );
@@ -131,12 +131,12 @@ export function App() {
     if (route.path === "/team" && me.role === "owner") return <TeamPage />;
     if (route.path === "/settings" && me.role === "owner") return <SettingsPage />;
     return (
-      <div className="w-full max-w-xl space-y-4 text-center">
-        <p className="text-lg font-medium">{t("app.welcome", { name: me.name })}</p>
+      <div className="w-full max-w-2xl space-y-2">
+        <p className="text-2xl font-bold">{t("app.welcome", { name: me.name })}</p>
         <p className="text-sm text-slate-500">
           {me.company.name} — {t("app.tagline")}
         </p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4 pt-4 sm:grid-cols-2">
           {homeCard("/questions", t("nav.questions"), t("app.homeQuestions"))}
           {homeCard("/tests", t("nav.tests"), t("app.homeTests"))}
         </div>
@@ -147,7 +147,7 @@ export function App() {
   // المفتاح الحالي يُبرز في القائمة، والقائمة تُخرج عنه بلا حد
   const active = (path: string) => route.path === path || route.path.startsWith(`${path}/`);
   const navButton = (path: string, label: string) => (
-    <button type="button" onClick={() => navigate(path)} aria-current={active(path) ? "page" : undefined} className={`${NAV} ${active(path) ? "bg-sky-50 font-medium text-sky-700" : ""}`}>
+    <button type="button" onClick={() => navigate(path)} aria-current={active(path) ? "page" : undefined} className="nav-item">
       {label}
     </button>
   );
@@ -157,14 +157,16 @@ export function App() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-slate-50 text-slate-900">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
-        <div className="flex items-baseline gap-2">
-          <h1 className="text-lg font-bold text-sky-700">{t("app.name")}</h1>
-          <span className="hidden text-sm text-slate-500 sm:inline">{t("app.tagline")}</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <header className="bg-slate-900 text-white">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 pt-3">
+          <div className="flex items-baseline gap-3 pb-2">
+            <h1 className="text-2xl font-bold leading-none">{t("app.name")}</h1>
+            {/* الشعار اللفظي يُخفى في الشاشات الضيقة فلا يتكسر الصف */}
+            <span className="hidden text-sm text-slate-300 sm:inline">{t("app.tagline")}</span>
+          </div>
           {me && !candidate ? (
-            <nav className="flex flex-wrap items-center gap-1 text-sm">
+            // على الشاشات الضيقة صف واحد يُمرَّر أفقيًا بدل أن يتكسر
+            <nav className="order-last flex w-full items-center gap-1 overflow-x-auto text-sm md:order-none md:w-auto">
               {me.company.status === "active" ? (
                 <>
                   {navButton("/questions", t("nav.questions"))}
@@ -178,18 +180,23 @@ export function App() {
                   {navButton("/settings", t("app.settings"))}
                 </>
               ) : null}
-              <button type="button" onClick={() => void logout()} className={`${NAV} border border-slate-300`}>
-                {t("app.logout")}
-              </button>
             </nav>
           ) : null}
-          {/* مبدّل اللغة ظاهر في كل الصفحات إلا المحاولة: لغتها ثابتة منذ البدء (القاعدة 9) */}
-          {!onAttempt ? (
-            <button type="button" onClick={() => switchTo(lang === "ar" ? "en" : "ar")} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">
-              {t("lang.switch")}
-            </button>
-          ) : null}
+          <div className="ms-auto flex items-center gap-2 pb-2">
+            {me && !candidate ? (
+              <button type="button" onClick={() => void logout()} className={GHOST}>
+                {t("app.logout")}
+              </button>
+            ) : null}
+            {/* مبدّل اللغة ظاهر في كل الصفحات إلا المحاولة: لغتها ثابتة منذ البدء (القاعدة 9) */}
+            {!onAttempt ? (
+              <button type="button" onClick={() => switchTo(lang === "ar" ? "en" : "ar")} className={GHOST}>
+                {t("lang.switch")}
+              </button>
+            ) : null}
+          </div>
         </div>
+        <div className="ruler" aria-hidden="true" />
       </header>
 
       <main className="flex flex-1 items-start justify-center px-4 py-6 sm:py-10">
