@@ -29,14 +29,17 @@ export interface AttemptRoutesOptions {
  *  وكل متقدم يقرأ الحالة مرتين في الدقيقة فكل من خلف شبكة واحدة يُغلقون على بعضهم. */
 const WIDE_ATTEMPT_LIMIT = { max: 240, timeWindow: "1 minute" };
 
+/** Candidate entry: a whole office or campus can share one IP, so wider than the 30/min anonymous limit. */
+const ENTRY_LIMIT = { max: 120, timeWindow: "1 minute" };
+
 export const attemptRoutes: FastifyPluginAsync<AttemptRoutesOptions> = async (app, options) => {
   const token = (request: { params?: unknown }) => (request.params as { token: string }).token;
 
   // صفحة التعريف: فتح الرابط كافٍ للوصول إليها (لا تسجيل ولا كلمة مرور)
-  app.get("/apply/:token", async (request): Promise<ApplyIntro> => applyIntro(app.pgPool!, token(request)));
+  app.get("/apply/:token", { config: { rateLimit: ENTRY_LIMIT } }, async (request): Promise<ApplyIntro> => applyIntro(app.pgPool!, token(request)));
 
   // خطوة التعرف لمن دخل من رابط عام
-  app.post("/apply/:token/identity", { schema: applyIdentitySchema }, async (request): Promise<ApplyIdentity> =>
+  app.post("/apply/:token/identity", { schema: applyIdentitySchema, config: { rateLimit: ENTRY_LIMIT } }, async (request): Promise<ApplyIdentity> =>
     applyIdentity(app.pgPool!, token(request), request.body as ApplyIdentityRequest),
   );
 
@@ -75,7 +78,7 @@ export const attemptRoutes: FastifyPluginAsync<AttemptRoutesOptions> = async (ap
   });
 
   // 201 لمحاولة جديدة، و200 لاستكمال محاولة جارة
-  app.post("/attempts/start", { schema: startAttemptSchema }, async (request, reply) => {
+  app.post("/attempts/start", { schema: startAttemptSchema, config: { rateLimit: ENTRY_LIMIT } }, async (request, reply) => {
     const result = await startAttempt(app.pgPool!, request.body as StartAttemptRequest);
     reply.status(result.statusCode);
     return result.body;

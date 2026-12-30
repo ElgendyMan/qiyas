@@ -7,6 +7,7 @@ import { type JobTemplate, type JobTemplateSummary, SPECIALITIES, type Specialit
 import { isUuid, validateQuestionShape } from "@qiyas/core";
 import type { BankQuestion } from "./define.js";
 import { FRONTEND } from "./frontend.js";
+import { GENERAL } from "./general.js";
 import { SALES } from "./sales.js";
 import { SUPPORT } from "./support.js";
 import { JOB_TEMPLATES, templateSummary } from "./templates.js";
@@ -14,7 +15,7 @@ import { JOB_TEMPLATES, templateSummary } from "./templates.js";
 /** الحد الأدنى لإطلاق منصة: 50 سؤالًا لكل تخصص × 3 (خطة التنفيذ). */
 export const BANK_MIN_PER_SPECIALITY = 50;
 
-export const BANK_QUESTIONS: BankQuestion[] = [...FRONTEND, ...SUPPORT, ...SALES];
+export const BANK_QUESTIONS: BankQuestion[] = [...FRONTEND, ...SUPPORT, ...SALES, ...GENERAL];
 export const BANK_BY_KEY: ReadonlyMap<string, BankQuestion> = new Map(BANK_QUESTIONS.map((item) => [item.key, item]));
 
 export type { JobTemplate, JobTemplateSummary };

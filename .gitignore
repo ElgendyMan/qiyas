@@ -13,3 +13,4 @@ e2e/playwright-report/
 
 # مقلبات النظام (crash dumps) لا تدخل المستودع — واحد نزل بالخطأ في المرحلة 3 وتضخم بـ2.8GB وكاد يسد النشر
 /core
+infra/backups/

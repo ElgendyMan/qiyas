@@ -18,14 +18,14 @@ function count<T>(items: T[], pick: (item: T) => string): Record<string, number>
 }
 
 describe("بنك الأسئلة", () => {
-  it("سليم: 150 سؤالًا، 50 لكل تخصص، بمعرفات ثابتة فريدة", () => {
+  it("سليم: 201 سؤالًا، 50 على الأقل لكل تخصص، بمعرفات ثابتة فريدة", () => {
     expect(bankIntegrityErrors()).toEqual([]);
-    expect(BANK_QUESTIONS).toHaveLength(150);
+    expect(BANK_QUESTIONS).toHaveLength(201);
     for (const speciality of SPECIALITIES) {
-      expect(BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality)).toHaveLength(50);
+      expect(BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality)).toHaveLength(speciality === "general" ? 51 : 50);
     }
-    expect(new Set(BANK_QUESTIONS.map((item) => item.id)).size).toBe(150);
-    expect(new Set(BANK_QUESTIONS.map((item) => item.key)).size).toBe(150);
+    expect(new Set(BANK_QUESTIONS.map((item) => item.id)).size).toBe(201);
+    expect(new Set(BANK_QUESTIONS.map((item) => item.key)).size).toBe(201);
   });
 
   it("كل سؤال ثنائي اللغة ومكتوب بعربية معيارية", () => {
@@ -69,7 +69,15 @@ describe("بنك الأسئلة", () => {
     expect(isUuid(sample.id)).toBe(true);
   });
 
-  it.each(SPECIALITIES)("%s: التوزيع المخطط على الأقسام والأنواع", (speciality) => {
+  it("options are distinct inside every question", () => {
+    for (const item of BANK_QUESTIONS) {
+      const texts = (item.shape.options ?? []).map((option) => option.text_en);
+      expect(new Set(texts).size, item.key).toBe(texts.length);
+    }
+  });
+
+  // The section plan applies to job specialities; "general" is aptitude only.
+  it.each(SPECIALITIES.filter((name) => name !== "general"))("%s: التوزيع المخطط على الأقسام والأنواع", (speciality) => {
     const items = BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality);
     for (const section of QUESTION_SECTIONS) {
       expect(count(items, (item) => item.shape.section)[section], section).toBe(SECTION_PLAN[section]);

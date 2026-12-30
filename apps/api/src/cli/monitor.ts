@@ -97,6 +97,12 @@ await pool.end();
 for (const note of notes) console.log(`[SKIP] ${note}`);
 if (alerts.length > 0) {
   console.log(`\nنتيجة المراقبة: ${alerts.length} تنبيهًا — ${alerts.join("؛ ")}`);
+  // Slack reads "text", Discord reads "content".
+  if (env.ALERT_WEBHOOK_URL) {
+    const message = `Qiyas alert: ${alerts.join(" | ")}`;
+    await fetch(env.ALERT_WEBHOOK_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: message, content: message }) })
+      .catch((error: Error) => console.log(`alert webhook failed: ${error.message}`));
+  }
   process.exit(1);
 }
 console.log("\nنتيجة المراقبة: كل المؤشرات سليمة");

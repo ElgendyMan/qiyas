@@ -24,14 +24,15 @@
     "@biomejs/biome": "^2.6.11",
     "@playwright/test": "^1.50.0",
     "@types/node": "^24.0.0",
-    "jsdom": "^26.0.0",
+    "jsdom": "^27.4.0",
     "typescript": "^5.7.0",
     "vitest": "^4.1.12"
   },
   "pnpm": {
     "overrides": {
       "fast-jwt": ">=6.3.8",
-      "minimatch": ">=11.0.25"
+      "minimatch": ">=11.0.25",
+      "minimatch@11": "^11.0.25"
     }
   },
   "dependencies": {

@@ -2,8 +2,6 @@
 # نسخة احتياطية يومية مع احتفاظ سبعة أيام (خطة التنفيذ 7.3)
 # تُشغَّل من مجدول المزود مرة يوميًا بعد التحقق اليدوي الأول من الاستعادة
 set -eu
-# (المرحلة 4-و) pipefail: فشل pg_dump في منتصف الأنبوب يفشل النسخ كله فلا تُحفظ نسخة مقطوعة
-set -o pipefail 2>/dev/null || true
 
 # أدوات postgres من PATH، أو من توزيعة pgserver المضمّنة في بيئة الصندوق
 if ! command -v pg_dump >/dev/null 2>&1; then
@@ -17,7 +15,9 @@ BACKUP_DIR="${BACKUP_DIR:-/var/backups/qiyas}"
 mkdir -p "$BACKUP_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
-pg_dump "$DATABASE_URL" | gzip > "$BACKUP_DIR/qiyas-$STAMP.sql.gz"
+# No pipe: dash has no pipefail, and a failed dump must fail the whole backup.
+pg_dump -f "$BACKUP_DIR/qiyas-$STAMP.sql" "$DATABASE_URL"
+gzip "$BACKUP_DIR/qiyas-$STAMP.sql"
 
 # (المرحلة 4-و، ثم P1-10 من تدقيق الإنتاج) الملفات المرفوعة (شعارات وسِيَر) جزء من البيانات:
 # تُنسخ مع القاعدة، وفشل الأرشفة يفشل النسخة كاملة (لا `|| true` يعلن النجاح بعد فشل صامت)،

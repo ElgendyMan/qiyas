@@ -1,5 +1,5 @@
 /** عقود بنك الأسئلة والأسئلة الخاصة (US-C3 وUS-C4) — التعدادات هنا لأن العقود لا تعتمد على حزمة أخرى. */
-export const SPECIALITIES = ["frontend", "support", "sales"] as const;
+export const SPECIALITIES = ["frontend", "support", "sales", "general"] as const;
 export type SpecialityName = (typeof SPECIALITIES)[number];
 
 export const QUESTION_SECTIONS = ["logical", "language", "technical", "behavioral"] as const;

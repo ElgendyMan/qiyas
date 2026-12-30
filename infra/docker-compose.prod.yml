@@ -79,13 +79,61 @@ services:
       context: ..
       dockerfile: infra/Dockerfile
       target: web
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # HTTPS (automatic certificates). Required: the session cookie is Secure in production.
+  caddy:
+    image: caddy:2-alpine
+    command: caddy reverse-proxy --from ${DOMAIN:?DOMAIN is required} --to web:80
     ports:
       - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+    depends_on:
+      - web
+    restart: unless-stopped
+
+  # Daily database + uploaded files backup into ./backups
+  backup:
+    image: postgres:16
+    environment:
+      DATABASE_URL: postgres://qiyas:${POSTGRES_PASSWORD}@db:5432/qiyas
+      BACKUP_DIR: /backups
+      STORAGE_DIR: /app/storage
+    entrypoint: ["sh", "-c", "while true; do sh /backup.sh || echo BACKUP FAILED; sleep 86400; done"]
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - storage:/app/storage:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Checks readiness, mail queue, storage and today's backup every 5 minutes.
+  monitor:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    environment:
+      DATABASE_URL: postgres://qiyas:${POSTGRES_PASSWORD}@db:5432/qiyas
+      MONITOR_BASE_URL: http://api:8080
+      MONITOR_BACKUP_DIR: /backups
+      MONITOR_STORAGE_DIR: /app/storage
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    command: sh -c "while true; do sleep 300; pnpm --filter @qiyas/api cli:monitor; done"
+    volumes:
+      - ./backups:/backups:ro
+      - storage:/app/storage:ro
     depends_on:
       - api
     restart: unless-stopped
 
 volumes:
+  caddy_data:
   pgdata:
   storage:
   outbox:
