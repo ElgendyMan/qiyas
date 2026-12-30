@@ -1,5 +1,5 @@
 import { ERROR_CODES } from "@qiyas/contracts";
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { SESSION_COOKIE, SESSION_IDLE_SEC } from "../../app/plugins/auth.js";
 import { DomainError } from "../../shared/domain-error.js";
 import { acceptInviteSchema, forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from "./auth.schemas.js";
@@ -23,13 +23,22 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
   // لكل بريد فعلًا؛ في onRequest لا جسد بعد فكان المفتاح العنوان (16 بريدًا من عنوان واحد كان السادس عشرة يُرفض).
   const devRelaxed = process.env.APP_ENV === "development";
   const STRICT_AUTH_LIMIT = { max: devRelaxed ? 30 : 15, timeWindow: 5 * 60_000, hook: "preValidation" } as const;
-  app.post("/register", { schema: registerSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request, reply) => {
+  // حد ثانٍ لكل عنوان: الحد أعلاه مفتاحه البريد، فتبديل البريد مع كل طلب كان يتجاوزه (رش كلمات المرور وإغراق التسجيل)
+  const checkIp = app.createRateLimit({ max: devRelaxed ? 200 : 100, timeWindow: 5 * 60_000, keyGenerator: (request) => request.ip });
+  const limitByIp = async (request: FastifyRequest) => {
+    const state = await checkIp(request);
+    if (!state.isAllowed && state.isExceeded) {
+      throw new DomainError(ERROR_CODES.RATE_LIMITED, { retryAfterSec: state.ttlInSeconds });
+    }
+  };
+
+  app.post("/register", { onRequest: limitByIp, schema: registerSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request, reply) => {
     const result = await register(deps(), request.body as never);
     reply.status(201);
     return result;
   });
 
-  app.post("/login", { schema: loginSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request, reply) => {
+  app.post("/login", { onRequest: limitByIp, schema: loginSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request, reply) => {
     const result = await login(deps(), request.body as never);
     reply.setCookie(SESSION_COOKIE, app.jwt.sign(result.session), {
       httpOnly: true,
@@ -53,9 +62,9 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
 
   app.get("/me", { preHandler: app.authenticate }, async (request) => me(deps(), request.authUser!));
 
-  app.post("/forgot-password", { schema: forgotPasswordSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request) => forgotPassword(deps(), request.body as never));
+  app.post("/forgot-password", { onRequest: limitByIp, schema: forgotPasswordSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request) => forgotPassword(deps(), request.body as never));
 
-  app.post("/reset-password", { schema: resetPasswordSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request) => {
+  app.post("/reset-password", { onRequest: limitByIp, schema: resetPasswordSchema, config: { rateLimit: STRICT_AUTH_LIMIT } }, async (request) => {
     const body = request.body as { token: string; new_password: string };
     if (body.new_password.length < 8) throw new DomainError(ERROR_CODES.VALIDATION, { fields: ["new_password"] });
     return resetPassword(deps(), body);

@@ -26,7 +26,7 @@ export function QuestionFilterBar({ filters, searchText, onSearchText, onChange 
       }}
     >
       <Select aria-label={t("q.speciality")} value={filters.speciality} onChange={pick("speciality")}>
-        <option value="">{t("common.all")}</option>
+        <option value="">{`${t("q.speciality")}: ${t("common.all")}`}</option>
         {SPECIALITIES.map((value) => (
           <option key={value} value={value}>
             {t(`q.speciality_${value}`)}
@@ -34,7 +34,7 @@ export function QuestionFilterBar({ filters, searchText, onSearchText, onChange 
         ))}
       </Select>
       <Select aria-label={t("q.section")} value={filters.section} onChange={pick("section")}>
-        <option value="">{t("common.all")}</option>
+        <option value="">{`${t("q.section")}: ${t("common.all")}`}</option>
         {QUESTION_SECTIONS.map((value) => (
           <option key={value} value={value}>
             {t(`q.section_${value}`)}
@@ -42,7 +42,7 @@ export function QuestionFilterBar({ filters, searchText, onSearchText, onChange 
         ))}
       </Select>
       <Select aria-label={t("q.type")} value={filters.type} onChange={pick("type")}>
-        <option value="">{t("common.all")}</option>
+        <option value="">{`${t("q.type")}: ${t("common.all")}`}</option>
         {QUESTION_TYPES.map((value) => (
           <option key={value} value={value}>
             {t(`q.type_${value}`)}
@@ -50,7 +50,7 @@ export function QuestionFilterBar({ filters, searchText, onSearchText, onChange 
         ))}
       </Select>
       <Select aria-label={t("q.difficulty")} value={filters.difficulty} onChange={pick("difficulty")}>
-        <option value="">{t("common.all")}</option>
+        <option value="">{`${t("q.difficulty")}: ${t("common.all")}`}</option>
         {[1, 2, 3].map((value) => (
           <option key={value} value={String(value)}>
             {t(`q.difficulty_${value}`)}
@@ -58,7 +58,7 @@ export function QuestionFilterBar({ filters, searchText, onSearchText, onChange 
         ))}
       </Select>
       <Select aria-label={t("q.languages")} value={filters.lang} onChange={pick("lang")}>
-        <option value="">{t("common.all")}</option>
+        <option value="">{`${t("q.languages")}: ${t("common.all")}`}</option>
         <option value="ar">{t("q.lang_ar")}</option>
         <option value="en">{t("q.lang_en")}</option>
         <option value="both">{t("q.lang_both")}</option>

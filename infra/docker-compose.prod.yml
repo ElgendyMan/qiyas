@@ -32,7 +32,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET مطلوب}
       SMTP_HOST: ${SMTP_HOST:?SMTP_HOST مطلوب}
       SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_SECURE: ${SMTP_SECURE:-true}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:?SMTP_USER مطلوب}
       SMTP_PASS: ${SMTP_PASS:?SMTP_PASS مطلوب}
       SMTP_FROM: ${SMTP_FROM:?SMTP_FROM مطلوب}
@@ -60,7 +60,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET مطلوب}
       SMTP_HOST: ${SMTP_HOST:?SMTP_HOST مطلوب}
       SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_SECURE: ${SMTP_SECURE:-true}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:?SMTP_USER مطلوب}
       SMTP_PASS: ${SMTP_PASS:?SMTP_PASS مطلوب}
       SMTP_FROM: ${SMTP_FROM:?SMTP_FROM مطلوب}
@@ -75,10 +75,10 @@ services:
     restart: unless-stopped
 
   web:
-    image: nginx:alpine
-    volumes:
-      - ../apps/web/dist:/usr/share/nginx/html:ro
-      - ./web.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+      target: web
     ports:
       - "80:80"
     depends_on:

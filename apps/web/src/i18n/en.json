@@ -311,10 +311,10 @@
     "title": "Company settings",
     "locale": "Default invite language",
     "replyDays": "Reply promise (days)",
-    "logo": "Logo (PNG or SVG up to 1MB)",
+    "logo": "Logo (PNG up to 1MB)",
     "save": "Save",
     "saved": "Settings saved.",
-    "logoInvalid": "Logo must be PNG or SVG, at most 1MB."
+    "logoInvalid": "Logo must be PNG, at most 1MB."
   },
   "share": {
     "title": "Invitations and links",

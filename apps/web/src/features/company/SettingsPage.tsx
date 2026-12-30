@@ -45,7 +45,7 @@ export function SettingsPage() {
     setNotice("");
     const file = event.target.files?.[0];
     if (!file) return;
-    if (!["image/png", "image/svg+xml"].includes(file.type) || file.size > 1024 * 1024) {
+    if (file.type !== "image/png" || file.size > 1024 * 1024) {
       setNotice(t("settings.logoInvalid"));
       return;
     }
@@ -75,7 +75,7 @@ export function SettingsPage() {
         <div>
           <span className="mb-1 block text-sm font-medium text-slate-700">{t("settings.logo")}</span>
           {settings.logo_url ? <img src={settings.logo_url} alt={settings.name} className="h-12 w-auto rounded border border-slate-200 bg-slate-50 p-1" /> : null}
-          <input type="file" accept="image/png,image/svg+xml" className="mt-2 block w-full text-sm" onChange={uploadLogo} />
+          <input type="file" accept="image/png" className="mt-2 block w-full text-sm" onChange={uploadLogo} />
         </div>
       </div>
       <button type="submit" disabled={busy} className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50">

@@ -209,3 +209,17 @@ describe("حد أوسع لمسارات المحاولة بالرمز (كثيرة
     await app.close();
   });
 });
+
+describe("مسارات الهوية: حد لكل عنوان", () => {
+  it("تبديل البريد مع كل طلب لا يتجاوز الحد", async () => {
+    const app = await createApp({ ...silent });
+    const statuses: number[] = [];
+    for (let i = 0; i < 101; i += 1) {
+      const res = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: `spray${i}@example.com` } });
+      statuses.push(res.statusCode);
+    }
+    expect(statuses.slice(0, 100)).not.toContain(429);
+    expect(statuses[100]).toBe(429);
+    await app.close();
+  });
+});

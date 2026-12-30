@@ -160,7 +160,7 @@ export function App() {
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
         <div className="flex items-baseline gap-2">
           <h1 className="text-lg font-bold text-sky-700">{t("app.name")}</h1>
-          <span className="text-sm text-slate-500">{t("app.tagline")}</span>
+          <span className="hidden text-sm text-slate-500 sm:inline">{t("app.tagline")}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {me && !candidate ? (

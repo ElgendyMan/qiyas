@@ -15,16 +15,23 @@ RUN pnpm --filter @qiyas/web build
 FROM node:22-alpine AS deps
 WORKDIR /app
 RUN corepack enable
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps apps
 COPY packages packages
 COPY e2e/package.json e2e/package.json
 # تبعيات الإنتاج وحدها
 RUN pnpm install --frozen-lockfile --prod
 
+# واجهة الإنتاج: nginx يحمل البناء داخل الصورة فلا يعتمد النشر على dist في المضيف
+FROM nginx:alpine AS web
+COPY --from=build /app/apps/web/dist /usr/share/nginx/html
+COPY infra/web.nginx.conf /etc/nginx/conf.d/default.conf
+
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
+# أوامر التشغيل تستدعي pnpm، وهو غير موجود في الصورة الأساسية
+RUN npm install -g pnpm@10.34.9
 RUN addgroup -S qiyas && adduser -S qiyas -G qiyas \
     && mkdir -p /app/storage /app/outbox && chown -R qiyas:qiyas /app
 COPY --from=build --chown=qiyas:qiyas /app/apps/web/dist /app/apps/web/dist

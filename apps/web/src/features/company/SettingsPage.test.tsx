@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 import { type ApiCall, alerts, fieldLabeled, mockApi, render, setValue, submit, tick } from "../../testing/render.js";
 import { SettingsPage } from "./SettingsPage.js";
 
-const LOGO_INVALID_AR = "الشعار يجب أن يكون PNG أو SVG وبحد أقصى ميجابايت واحد.";
-const LOGO_INVALID_EN = "Logo must be PNG or SVG, at most 1MB.";
+const LOGO_INVALID_AR = "الشعار يجب أن يكون PNG وبحد أقصى ميجابايت واحد.";
+const LOGO_INVALID_EN = "Logo must be PNG, at most 1MB.";
 const SETTINGS: CompanySettings = {
   id: "c-1111-4111-8111-111111111111",
   name: "شركة الاختبار",
