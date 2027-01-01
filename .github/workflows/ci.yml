@@ -74,6 +74,28 @@ jobs:
           SMTP_PASS: ci
           SMTP_FROM: Qiyas <noreply@example.com>
           DOMAIN: qiyas.example.com
+      # (P2-05 من مراجعة الإنتاج) Caddyfile صار جزءًا من compose الإنتاج: صياغة خاطئة تُسقط الموقع عند الإقلاع،
+      # فتُفحص هنا بصورة Caddy الرسمية نفسها (validate لا يطلب شهادة ولا نطاقًا حقيقيًا)
+      - name: "فحص صياغة Caddyfile بصورة Caddy الرسمية"
+        run: docker run --rm -v "$PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro" -e DOMAIN=qiyas.example.com caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      # (P2-05) خدمتا backup وmonitor داخل Docker فعليًا: النسخة تُنتج ملف qiyas-*.sql.gz من قاعدة الخدمة
+      # (pg_dump من صورة postgres)، ثم monitor مرة واحدة يعيد 0 (لا تنبيهات بعد وجود نسخة) ويكتب حالته في
+      # /state — يثبت ملكية مجلد الحالة للمستخدم غير الجذري (وإلا تعطل منع تكرار التنبيه بصمتًا في الإنتاج)
+      - name: "تشغيل backup داخل compose ثم مراجعة monitor مرة واحدة (0 = لا تنبيهات)"
+        run: |
+          docker compose -f infra/docker-compose.prod.yml up -d --wait backup
+          for i in $(seq 1 10); do docker compose -f infra/docker-compose.prod.yml exec -T backup sh -c 'ls /backups | grep -qE "^qiyas-[0-9]{8}-[0-9]{6}\.sql\.gz$"' && break; sleep 3; done
+          docker compose -f infra/docker-compose.prod.yml exec -T backup sh -c 'ls -la /backups; ls /backups | grep -qE "^qiyas-[0-9]{8}-[0-9]{6}\.sql\.gz$" || { echo "no backup produced"; exit 1; }' || { docker compose -f infra/docker-compose.prod.yml logs --no-log-prefix backup | tail -n 20; exit 1; }
+          docker compose -f infra/docker-compose.prod.yml run --rm -T monitor sh -c 'test -w /state && echo "/state writable"; pnpm --filter @qiyas/api cli:monitor; test $? -eq 0'
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
+          WEB_BASE_URL: https://qiyas.example.com
+          SMTP_HOST: smtp.example.com
+          SMTP_USER: ci
+          SMTP_PASS: ci
+          SMTP_FROM: Qiyas <noreply@example.com>
+          DOMAIN: qiyas.example.com
 
   e2e:
     # (المرحلة 5-ج، س6) e2e حقيقي: قاعدة + هجرات + بذر، ثم Playwright — والحزمة تُشغّل بيئتها بنفسها

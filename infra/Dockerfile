@@ -33,7 +33,9 @@ ENV NODE_ENV=production
 # أوامر التشغيل تستدعي pnpm، وهو غير موجود في الصورة الأساسية
 RUN npm install -g pnpm@10.34.9
 RUN addgroup -S qiyas && adduser -S qiyas -G qiyas \
-    && mkdir -p /app/storage /app/outbox && chown -R qiyas:qiyas /app
+    && mkdir -p /app/storage /app/outbox /state && chown -R qiyas:qiyas /app /state
+# /state: مجلد حالة المراقب (منع تكرار التنبيه) — يُنشأ في الصورة بملكية qiyas حتى يرثه حجم monitor_state
+# في compose؛ حجم جديد على مسار غير موجود في الصورة يُملكه root فلا يستطيع المستخدم غير الجذري الكتابة فيه
 COPY --from=build --chown=qiyas:qiyas /app/apps/web/dist /app/apps/web/dist
 COPY --from=deps --chown=qiyas:qiyas /app /app
 USER qiyas
