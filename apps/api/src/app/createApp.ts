@@ -16,7 +16,7 @@ import { resultRoutes } from "../modules/results/results.routes.js";
 import { testRoutes } from "../modules/tests/tests.routes.js";
 import { DomainError } from "../shared/domain-error.js";
 import { type AppConfig, readConfig } from "./config.js";
-import { buildLogger } from "./logger.js";
+import { buildLogger, redactPath } from "./logger.js";
 import { authPlugin, SESSION_BUCKET_PREFIX, sessionBucketOf } from "./plugins/auth.js";
 import { dbPlugin } from "./plugins/db.js";
 import { healthRoutes } from "./routes/health.js";
@@ -89,7 +89,7 @@ function codeFor(statusCode: number): ErrorCode {
 /** مصنع الخادم: يُستخدم في الدخول وفي الاختبارات على حد سواء. */
 export async function createApp(options: AppOptions = {}): Promise<FastifyInstance> {
   const config: AppConfig = { ...readConfig(), ...options.config };
-  const logger = options.logger ?? buildLogger(config.logLevel);
+  const logger = options.logger ?? buildLogger(config.logLevel, undefined, config.logFile);
   // واجهتا pino وFastifyBaseLogger تختلفان في التفاصيل بين الإصدارات فيُمرَّر logger بوصفه واجهة fastify
   const app = Fastify({
     loggerInstance: logger as unknown as FastifyBaseLogger,
@@ -171,7 +171,9 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   });
 
   app.setNotFoundHandler((request, reply) => {
-    request.log.warn({ url: request.url }, "not found");
+    // (P1-01 من مراجعة الإنتاج) الحقل المخصص url لا يمر عبر serializer الطلب (req) فكان يكتب الرابط الخام
+    // برمز الرابط في السجل عند 404؛ يُقنَّع المسار صراحةً قبل التسجيل — لا رمز في أي سجل، معروف المسار أو 404
+    request.log.warn({ url: redactPath(request.url) }, "not found");
     reply.status(404).send(errorBody(ERROR_CODES.NOT_FOUND));
   });
 

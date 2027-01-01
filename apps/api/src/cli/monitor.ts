@@ -26,6 +26,9 @@ const USAGE_ALERT_RATIO = 0.8;
 // يُذكَّر كل نافذة لا كل خمس دقائق، وضبطها من ALERT_MUTE_HOURS إن لزم
 const ALERT_TIMEOUT_MS = 10_000;
 const ALERT_MUTE_MS = Number(env.ALERT_MUTE_HOURS ?? 6) * 60 * 60_000;
+// (P1-03 من مراجعة الإنتاج) في الإنتاج كل مؤشر إلزامي: مؤشر بلا مدخله (سجل/مجلد) تنبيه صريح لا [SKIP] —
+// لا تُعلن «كل المؤشرات سليمة» ومؤشر إلزامي لم يُفحص أصلًا. في بيئات بلا سجلات (المحلية) يبقى [SKIP] بذكر السبب
+const REQUIRE_ALL = env.MONITOR_REQUIRE_ALL === "1";
 
 const alerts: string[] = [];
 const notes: string[] = [];
@@ -35,6 +38,11 @@ const say = (ok: boolean, name: string, detail: string) => {
     console.log(`[ALERT] ${name} — ${detail}`);
     alerts.push(name);
   }
+};
+/** مؤشر إلزامي بلا مدخله: تنبيه في الإنتاج (REQUIRE_ALL) أو ملاحظة [SKIP] في غيرها. */
+const unwired = (name: string, reason: string) => {
+  if (REQUIRE_ALL) say(false, name, `${reason} — مؤشر إلزامي غير موصول`);
+  else notes.push(reason);
 };
 
 function linesOf(file: string | undefined): LogLine[] {
@@ -53,7 +61,7 @@ try {
 
 // 2) أخطاء الخادم 5xx و3) زمن حفظ الإجابة — من سجل الخدمة في نافذة خمس دقائق
 const apiLines = linesOf(LOG_FILE);
-if (apiLines.length === 0) notes.push("بلا سجل خدمة (MONITOR_LOG_FILE) فقُفز مؤشرا 5xx وزمن الحفظ");
+if (apiLines.length === 0) unwired("أخطاء الخادم (5xx) وزمن الحفظ", "بلا سجل خدمة (MONITOR_LOG_FILE) فقُفز مؤشرا 5xx وزمن الحفظ");
 else {
   const traffic = trafficInWindow(apiLines, Date.now(), WINDOW_MS);
   const ratio = traffic.requests > 0 ? traffic.serverErrors / traffic.requests : 0;
@@ -88,14 +96,14 @@ if (queue) {
 }
 
 // 5) نبضة العامل الخلفي
-if (!WORKER_LOG) notes.push("بلا سجل عامل (MONITOR_WORKER_LOG) فقُفز مؤشر النبضة");
+if (!WORKER_LOG) unwired("العامل الخلفي", "بلا سجل عامل (MONITOR_WORKER_LOG) فقُفز مؤشر النبضة");
 else {
   const age = lastHeartbeatAge(linesOf(WORKER_LOG), Date.now());
   say(age <= WORKER_HEARTBEAT_LIMIT_MS, "العامل الخلفي", age === Number.POSITIVE_INFINITY ? "لا نبضة في السجل" : `أحدث نبضة قبل ${(age / 60_000).toFixed(1)} دقيقة (الحد 10)`);
 }
 
 // 6) نسخة حديثة (نافذة 26 ساعة متداولة بهامش فوق دورة النسخ — P2 من تدقيق المراجعة)
-if (!BACKUP_DIR) notes.push("بلا مجلد نسخ (MONITOR_BACKUP_DIR) فقُفز مؤشر النسخ الاحتياطي");
+if (!BACKUP_DIR) unwired("النسخ الاحتياطي", "بلا مجلد نسخ (MONITOR_BACKUP_DIR) فقُفز مؤشر النسخ الاحتياطي");
 else {
   const files = existsSync(BACKUP_DIR) ? readdirSync(BACKUP_DIR) : [];
   say(hasRecentBackup(files, new Date()), "النسخ الاحتياطي", files.length ? `أحدث ملفات النسخ: ${files.slice(-3).join("، ") || "مجلد فارغ"}` : "المجلد فارغ");
@@ -126,12 +134,18 @@ if (alerts.length > 0) {
     // منع التكرار (P4): نفس التنبيه داخل نافذة الكتم لا يُرسل — العطل المستمر يُذكَّر كل نافذة
     if (shouldSendAlert(message, new Date(), env.ALERT_STATE_FILE, ALERT_MUTE_MS)) {
       // مهلة للنداء (P4): قناة معلّقة لا تُجمّد المراقب إلى الأبد
-      await fetch(env.ALERT_WEBHOOK_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: message, content: message }),
-        signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
-      }).catch((error: Error) => console.log(`alert webhook failed: ${error.message}`));
+      try {
+        const res = await fetch(env.ALERT_WEBHOOK_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: message, content: message }),
+          signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
+        });
+        // (P1-03) نجاح fetch لا يثبت قبول المزود: رد 4xx/5xx يعني أن التنبيه لم يصل القناة
+        if (!res.ok) console.log(`alert webhook rejected: HTTP ${res.status}`);
+      } catch (error) {
+        console.log(`alert webhook failed: ${(error as Error).message}`);
+      }
     } else {
       console.log(`alert webhook skipped: نفس التنبيه أُرسل خلال نافذة الكتم (${Math.round(ALERT_MUTE_MS / 60_000)} دقيقة)`);
     }

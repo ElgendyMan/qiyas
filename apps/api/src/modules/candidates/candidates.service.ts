@@ -261,6 +261,9 @@ export async function deleteCandidate(
     // الدعوة/التأكيد/التذكير — بقاء الرسائل ببريده بعد حذفه يبقي بياناته الشخصية.
     if (candidate.email) {
       await client.query("DELETE FROM email_log WHERE company_id = $1 AND lower(to_email) = $2", [input.companyId, candidate.email]);
+      // (P1-05 من مراجعة الإنتاج) أحداث إرسال أكواد التأكيد تحمل بريد المتقدم وعنوان IP ووقت الإرسال:
+      // تُمحى في معاملة الحذف نفسها — المسح الدوري للقديم لا يساوي تنفيذ طلب الحذف فورًا
+      await client.query("DELETE FROM confirm_code_events WHERE company_id = $1 AND lower(email) = $2", [input.companyId, candidate.email]);
     }
     await client.query("DELETE FROM candidates WHERE company_id = $1 AND id = $2", [input.companyId, input.candidateId]);
     // (P1-05) حذف سجل السيرة داخل المعاملة، ومحو بايتاته بعد الاعتماد فقط:

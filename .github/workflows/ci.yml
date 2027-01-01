@@ -60,7 +60,10 @@ jobs:
       # (هجرات وبذر داخل الحاوية)، فالواجهة، ثم فحص الجاهزية عبر سلسلة nginx→API كاملة داخل شبكة compose.
       - name: "تشغيل compose (db + api + web) والتحقق من /readyz عبر nginx داخل الشبكة"
         run: |
-          docker compose -f infra/docker-compose.prod.yml up -d --wait db api web
+          docker compose -f infra/docker-compose.prod.yml up -d --wait db api web worker
+          # العامل يكتب نبضته الأولى فور الإقلاع في سجله المشترك (LOG_FILE) — يُنتظر ظهورها قبل فحص المراقب
+          for i in $(seq 1 30); do docker compose -f infra/docker-compose.prod.yml exec -T worker sh -c 'grep -q "worker heartbeat" /app/logs/worker.log' && break; sleep 2; done
+          echo "worker heartbeat:"; docker compose -f infra/docker-compose.prod.yml exec -T worker sh -c 'grep -c "worker heartbeat" /app/logs/worker.log'
           echo "api  /readyz:"; docker compose -f infra/docker-compose.prod.yml exec -T api wget -qO- http://127.0.0.1:8080/readyz
           echo; echo "web  /readyz (nginx → api):"; docker compose -f infra/docker-compose.prod.yml exec -T web wget -qO- http://127.0.0.1/readyz
           echo; echo "web  / (title):"; docker compose -f infra/docker-compose.prod.yml exec -T web wget -qO- http://127.0.0.1/ | grep -o '<title>[^<]*</title>'

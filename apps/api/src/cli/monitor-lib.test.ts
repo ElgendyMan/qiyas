@@ -63,19 +63,29 @@ describe("lastHeartbeatAge", () => {
 });
 
 describe("hasRecentBackup", () => {
+  // ملفات نسخة مكتملة كما يكتبها backup.sh: القاعدة + علامة الاكتمال (+ الجرد)
+  const done = (stamp: string) => [`qiyas-${stamp}.sql.gz`, `qiyas-${stamp}.counts`, `qiyas-${stamp}.complete`];
+
   it("نسخة داخل 26 ساعة متداولة تُقبل، وما خالف الصيغة أو التجاوز فلا", () => {
     const now = new Date("2026-12-12T08:00:00Z");
-    expect(hasRecentBackup(["qiyas-20261212-030000.sql.gz"], now)).toBe(true);
+    expect(hasRecentBackup(done("20261212-030000"), now)).toBe(true);
     // نسخة أمس داخل النافذة المتداولة (19 ساعة) تُقبل رغم عبور منتصف الليل
-    expect(hasRecentBackup(["qiyas-20261211-130000.sql.gz"], now)).toBe(true);
+    expect(hasRecentBackup(done("20261211-130000"), now)).toBe(true);
     // نسخة أمس داخل هامش الأمان فوق دورة النسخ (25 ساعة) تُقبل: تأخر لحظي لا إنذار كاذب
-    expect(hasRecentBackup(["qiyas-20261211-070000.sql.gz"], now)).toBe(true);
+    expect(hasRecentBackup(done("20261211-070000"), now)).toBe(true);
     // نسخة خارج النافذة (43 ساعة) تُرفض
-    expect(hasRecentBackup(["qiyas-20261210-130000.sql.gz"], now)).toBe(false);
+    expect(hasRecentBackup(done("20261210-130000"), now)).toBe(false);
     // طابع مستقبلي (ساعة أمام) يُرفض لا يُقبل
-    expect(hasRecentBackup(["qiyas-20261212-090000.sql.gz"], now)).toBe(false);
+    expect(hasRecentBackup(done("20261212-090000"), now)).toBe(false);
     expect(hasRecentBackup(["qiyas-20261212-030000.sql"], now)).toBe(false);
     expect(hasRecentBackup([], now)).toBe(false);
+  });
+
+  it("ملف قاعدة بلا علامة اكتمال لا يُعد نسخة (P1-04): فشل أرشفة الملفات أو الجرد لا يظهر أخضر", () => {
+    const now = new Date("2026-12-12T08:00:00Z");
+    expect(hasRecentBackup(["qiyas-20261212-030000.sql.gz"], now)).toBe(false);
+    // علامة نسخة أخرى لا تغني: العلامة تخص طابعها
+    expect(hasRecentBackup(["qiyas-20261212-030000.sql.gz", "qiyas-20261211-030000.complete"], now)).toBe(false);
   });
 });
 

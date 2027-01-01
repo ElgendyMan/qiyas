@@ -58,6 +58,16 @@ describe.skipIf(!url)("حدود كود التأكيد: إرسال فعلي وع�
     expect(await events(email)).toBe(CONFIRM_PER_EMAIL_HOURLY);
   });
 
+  it("طلبات متزامنة لبريد جديد تنتج إرسالًا واحدًا: مهلة الإعادة تُفحص تحت القفل أيضًا (P1-02 من مراجعة الإنتاج)", async () => {
+    const email = `race-${Date.now()}@limits.test`;
+    const ip = `203.0.113.${(Date.now() % 100) + 20}`;
+    // قبل الإصلاح: الثلاثة تجتاز فحص المهلة بلا قفل معًا فيُنشئ كلٌّ كودًا ويرسل رسالة (3 رسائل)
+    const results = await Promise.all([request(email, ip), request(email, ip), request(email, ip)]);
+    const sent = results.filter((r) => r.resent_after_sec === undefined);
+    expect(sent).toHaveLength(1);
+    expect(await events(email)).toBe(1);
+  });
+
   it("حد الجهاز يعدّ الإرسال عبر بريدات مختلفة من الـIP نفسه (P1-07)", async () => {
     const ip = `203.0.113.${(Date.now() % 200) + 10}`;
     // بذرة نظيفة للجهاز هذا مهما تركت تشغيلات سابقة (أحداثها من نفس الـIP بالصدفة)

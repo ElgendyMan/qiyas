@@ -76,9 +76,18 @@ export async function requestConfirmCode(
     return { status: "ok", resent_after_sec: CONFIRM_RESEND_COOLDOWN_SEC };
   }
   // (P1-07) تسجيل الحدث والتحقق من الحدين تحت قفل صف المتقدم (يسلسل طلبات البريد نفسه):
-  // الخامس يُسجّل ويمر، والسادس داخل الساعة يُرفض — مع تعدد الطلبات المتزامنة كذلك
+  // الخامس يُسجّل ويمر، والسادس داخل الساعة يُرفض — مع تعدد الطلبات المتزامنة كذلك.
+  // (P1-02 من مراجعة الإنتاج) مهلة إعادة الإرسال تُفحص مرة أخرى تحت القفل: طلبان متزامنان كانا يجتازان
+  // الفحص الأول (بلا قفل) معًا فينشئ كلٌّ منهما كودًا ويرسل رسالة، فتصلا رسالتان ويصبح الأخير فقط صالحًا.
+  // وتوليد الكود وتحديث الصف وإدراج الحدث معاملة واحدة: كود واحد متسق لكل إرسال، والبريد بعد الاعتماد فقط
+  const code = generateCode();
+  let withinCooldown = false;
   await inTransaction(deps.pool, async (client) => {
-    await client.query("SELECT id FROM candidates WHERE company_id = $1 AND lower(email) = $2 FOR UPDATE", [input.companyId, email]);
+    const locked = (await client.query("SELECT confirm_sent_at FROM candidates WHERE company_id = $1 AND lower(email) = $2 FOR UPDATE", [input.companyId, email])).rows[0];
+    if (locked?.confirm_sent_at && Date.now() - new Date(locked.confirm_sent_at).getTime() < CONFIRM_RESEND_COOLDOWN_SEC * 1000) {
+      withinCooldown = true;
+      return;
+    }
     const counts = (
       await client.query(
         `SELECT (SELECT count(*)::int FROM confirm_code_events WHERE company_id = $1 AND email = $2 AND sent_at > now() - interval '1 hour') AS email_hourly,
@@ -93,15 +102,15 @@ export async function requestConfirmCode(
       fieldError("email", "طلبت أكوادًا كثيرة من هذا الجهاز خلال الساعة؛ انتظر قبل طلب غيرها.", "Too many codes from this device this hour; wait before requesting more.");
     }
     await client.query("INSERT INTO confirm_code_events (company_id, email, ip) VALUES ($1, $2, $3)", [input.companyId, email, input.ip]);
+    await client.query(
+      `UPDATE candidates
+          SET confirm_code_hash = $3, confirm_expires_at = now() + make_interval(mins => $4::int),
+              confirm_attempts = 0, confirm_sent_at = now(), confirm_ip = $5, updated_at = now()
+        WHERE company_id = $1 AND lower(email) = $2`,
+      [input.companyId, email, hashToken(code), CONFIRM_CODE_TTL_MIN, input.ip],
+    );
   });
-  const code = generateCode();
-  await deps.pool.query(
-    `UPDATE candidates
-        SET confirm_code_hash = $3, confirm_expires_at = now() + make_interval(mins => $4::int),
-            confirm_attempts = 0, confirm_sent_at = now(), confirm_ip = $5, updated_at = now()
-      WHERE company_id = $1 AND lower(email) = $2`,
-    [input.companyId, email, hashToken(code), CONFIRM_CODE_TTL_MIN, input.ip],
-  );
+  if (withinCooldown) return { status: "ok", resent_after_sec: CONFIRM_RESEND_COOLDOWN_SEC };
   await deps.sendCode?.(email, code, input.companyName);
   return { status: "ok" };
 }

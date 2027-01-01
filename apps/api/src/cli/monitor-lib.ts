@@ -66,15 +66,19 @@ export function lastHeartbeatAge(lines: readonly LogLine[], now: number): number
   return last ? now - last.time : Number.POSITIVE_INFINITY;
 }
 
-/** نسخة حديثة موجودة؟ اسم ملف النسخ qiyas-YYYYMMDD-HHMMSS.sql.gz (infra/deploy/backup.sh).
+/** نسخة حديثة مكتملة موجودة؟ اسم ملف النسخ qiyas-YYYYMMDD-HHMMSS.sql.gz (infra/deploy/backup.sh).
  * نافذة 26 ساعة متداولة من طابع الملف لا يوم تقويم: نسخة كل 6 ساعات (BACKUP_INTERVAL_SEC) تعبر
  * منتصف الليل فلا يعلن المراقب فشلًا كاذبًا بين آخر نسخة والتالية، والساعتان الزائدتان فوق
  * دورة النسخ هامش أمان لتأخر النسخة أو تعطل لحظي — نسخة عمرها 25 ساعة تعني تعطلًا حقيقيًا
- * لا إزعاجًا كل خمس دقائق (P2 من تدقيق المراجعة). */
+ * لا إزعاجًا كل خمس دقائق (P2 من تدقيق المراجعة).
+ * (P1-04 من مراجعة الإنتاج) تُعد النسخة فقط بعلامة اكتمالها qiyas-<الطابع>.complete التي يكتبها
+ * backup.sh آخر خطوة بعد القاعدة والملفات والجرد: ملف القاعدة وحده قد يبقى بعد فشل أرشفة الملفات
+ * فلا يُعلن نجاح أخضر لنسخة ناقصة. */
 export function hasRecentBackup(filenames: readonly string[], now: Date, windowMs = 26 * 60 * 60_000): boolean {
   return filenames.some((name) => {
     const stamp = /^qiyas-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.sql\.gz$/.exec(name);
     if (!stamp) return false;
+    if (!filenames.includes(name.replace(/\.sql\.gz$/, ".complete"))) return false;
     const [, y, mo, d, h, mi, s] = stamp;
     const at = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s));
     return now.getTime() - at >= 0 && now.getTime() - at <= windowMs;

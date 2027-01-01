@@ -58,13 +58,6 @@ if [ -d "$STORAGE_DIR" ]; then
   fi
 fi
 
-# (المرحلة 4-و) نسخة خارج الخادم إن ضُبط REMOTE (مجلد محمّل من مزود آخر):
-# rsync مع حذف الستاليات؛ فشله يفشل النسخ كله (بلا نسخة خارجية صامتة الفشل).
-if [ -n "${REMOTE:-}" ]; then
-  rsync -a --delete "$BACKUP_DIR"/ "$REMOTE"
-  echo "offsite copy done: $REMOTE"
-fi
-
 # جرد النسخة: عدد صفوف الجداول الرئيسية وقت النسخ — به يطابق تمرين الاستعادة (لا القاعدة الحية التي لا تتوقف عن التغير)
 psql "$DATABASE_URL" -tAc "SELECT 'companies', count(*) FROM companies
   UNION ALL SELECT 'staff_users', count(*) FROM staff_users
@@ -80,6 +73,18 @@ psql "$DATABASE_URL" -tAc "SELECT 'companies', count(*) FROM companies
   UNION ALL SELECT 'email_log', count(*) FROM email_log
   UNION ALL SELECT 'audit_log', count(*) FROM audit_log" > "$BACKUP_DIR/qiyas-$STAMP.counts"
 
+# (P1-04 من مراجعة الإنتاج) علامة الاكتمال آخر خطوة في التجميع: لا تُكتب إلا بعد اكتمال كل جزء (قاعدة وملفات
+# وجرد) — والمراقب لا يعد النسخة ناجحة بها، فنسخة ناقصة (قاعدة بلا أرشيف ملفات أو بلا جرد) لا تظهر خضراء
+touch "$BACKUP_DIR/qiyas-$STAMP.complete"
+
+# (المرحلة 4-و) نسخة خارج الخادم إن ضُبط REMOTE (مجلد محمّل من مزود آخر): rsync مع حذف الستاليات؛
+# فشله يفشل النسخ كله (بلا نسخة خارجية صامتة الفشل). بعد العلامة والجرد فتصل الحزمة كاملة (P1-04)
+if [ -n "${REMOTE:-}" ]; then
+  rsync -a --delete "$BACKUP_DIR"/ "$REMOTE"
+  echo "offsite copy done: $REMOTE"
+fi
+
 find "$BACKUP_DIR" -name "qiyas-*.sql.gz" -mtime +7 -delete
 find "$BACKUP_DIR" -name "qiyas-*.counts" -mtime +7 -delete
+find "$BACKUP_DIR" -name "qiyas-*.complete" -mtime +7 -delete
 echo "backup done: qiyas-$STAMP.sql.gz (retention 7 days)"

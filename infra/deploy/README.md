@@ -27,7 +27,7 @@
 
 ### Docker Compose (خادم واحد)
 
-اضبط `DOMAIN` (سجل DNS يشير إلى الخادم) و`WEB_BASE_URL=https://<DOMAIN>` في `.env`، ثم من `infra/`: `docker compose -f docker-compose.prod.yml --env-file .env up -d --build`. الواجهة تُبنى داخل الصورة، وCaddy يوفر HTTPS، وخدمة `backup` تحفظ نسخة كل `BACKUP_INTERVAL_SEC` (الافتراضي 6 ساعات) في `infra/backups/` (انقلها خارج الخادم أو شغّل بروفايل `offsite`)، وخدمة `monitor` تفحص الجاهزية والطابور والتخزين ونسخة داخل 24 ساعة كل 5 دقائق (تنبيه إلى `ALERT_WEBHOOK_URL` إن ضُبط). السلسلة: Caddy → nginx (الواجهة و`/api`) → الخدمة؛ nginx يمرر `X-Forwarded-Proto` من Caddy فترى الخدمة https الصحيح.
+اضبط `DOMAIN` (سجل DNS يشير إلى الخادم) و`WEB_BASE_URL=https://<DOMAIN>` في `.env`، ثم من `infra/`: `docker compose -f docker-compose.prod.yml --env-file .env up -d --build`. الواجهة تُبنى داخل الصورة، وCaddy يوفر HTTPS (Caddyfile بـHSTS)، وخدمة `backup` تحفظ نسخة كل `BACKUP_INTERVAL_SEC` (الافتراضي 6 ساعات) في `infra/backups/` (انقلها خارج الخادم أو شغّل بروفايل `offsite`)، وخدمة `monitor` تفحص كل 5 دقائق الجاهزية والطابور والتخزين ونسخة **مكتملة** (بعلامة `.complete`) داخل 26 ساعة، ومؤشرات 5xx وزمن الحفظ ونبضة العامل من سجلي الخدمة والعامل في الحجم المشترك `logs` (وتبقى في `docker logs`)؛ وأي مؤشر إلزامي بلا مدخله يصبح تنبيهًا (`MONITOR_REQUIRE_ALL=1`) لا `[SKIP]`، والتنبيه يصل إلى `ALERT_WEBHOOK_URL` إن ضُبط (نفس التنبيه يُكتم 6 ساعات). السلسلة: Caddy → nginx (الواجهة و`/api`) → الخدمة؛ nginx يمرر `X-Forwarded-Proto` من Caddy فترى الخدمة https الصحيح.
 
 **الفحص على النطاق:** `https://<DOMAIN>/readyz` يصل إلى الخدمة عبر nginx (يعيد 503 إن لم تكن القاعدة جاهزة) — يصلح لمراقب خارجي. `docker compose ps` يعرض `api` بصحة `healthy` بعد اكتمال الهجرات والبذر، وعليه ينتظر `backup` قبل أول نسخة فلا تُنسخ قاعدة بلا مخطط.
 

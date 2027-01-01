@@ -37,6 +37,8 @@ services:
       SMTP_PASS: ${SMTP_PASS:?SMTP_PASS مطلوب}
       SMTP_FROM: ${SMTP_FROM:?SMTP_FROM مطلوب}
       SMTP_EHLO_NAME: ${SMTP_EHLO_NAME:-}
+      # السجل يُنسخ إلى ملف مشترك يقرؤه المراقب (مؤشرات 5xx وزمن الحفظ) مع بقائه في docker logs
+      LOG_FILE: /app/logs/api.log
     command: sh -c "pnpm migrate up && pnpm seed:bank && pnpm --filter @qiyas/api start"
     # الجاهزية = الهجرات والبذر تمّا والقاعدة تُجيب (الأمر أعلاه يبدأ الخدمة بعدهما)؛ يعتمد عليها
     # backup وmonitor فينتظران مخططًا مكتملًا بدل نسخ قاعدة فارغة عند الإقلاع الأول
@@ -48,6 +50,7 @@ services:
       start_period: 30s
     volumes:
       - storage:/app/storage
+      - logs:/app/logs
     depends_on:
       db:
         condition: service_healthy
@@ -73,10 +76,13 @@ services:
       SMTP_PASS: ${SMTP_PASS:?SMTP_PASS مطلوب}
       SMTP_FROM: ${SMTP_FROM:?SMTP_FROM مطلوب}
       SMTP_EHLO_NAME: ${SMTP_EHLO_NAME:-}
+      # سجل العامل (النبضة كل خمس دقائق وأولها عند الإقلاع) يقرؤه المراقب من المجلد المشترك
+      LOG_FILE: /app/logs/worker.log
     command: pnpm --filter @qiyas/api start:worker
     volumes:
       - outbox:/app/outbox
       - storage:/app/storage
+      - logs:/app/logs
     depends_on:
       db:
         condition: service_healthy
@@ -155,11 +161,17 @@ services:
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
       # (P4 من تدقيق المراجعة) حالة منع تكرار التنبيه: حجم صغير يبقى بين إعادة التشغيل
       ALERT_STATE_FILE: /state/alerts.json
+      # (P1-03 من مراجعة الإنتاج) كل مؤشر إلزامي موصول: سجلا الخدمة والعامل من المجلد المشترك،
+      # وأي مؤشر بلا مدخل يصبح تنبيهًا صريحًا لا [SKIP] — لا نتيجة خضراء ومؤشر لم يُفحص
+      MONITOR_LOG_FILE: /app/logs/api.log
+      MONITOR_WORKER_LOG: /app/logs/worker.log
+      MONITOR_REQUIRE_ALL: "1"
     command: sh -c "while true; do sleep 300; pnpm --filter @qiyas/api cli:monitor; done"
     volumes:
       - ./backups:/backups:ro
       - storage:/app/storage:ro
       - monitor_state:/state
+      - logs:/app/logs:ro
     depends_on:
       api:
         condition: service_healthy
@@ -168,6 +180,7 @@ services:
 volumes:
   caddy_data:
   monitor_state:
+  logs:
   pgdata:
   storage:
   outbox:

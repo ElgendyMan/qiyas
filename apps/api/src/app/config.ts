@@ -17,7 +17,10 @@ export interface AppConfig {
   port: number;
   /** رابط القاعدة؛ إن غاب يعمل الخادم في وضع بلا قاعدة (الجاهزية تعيد 503). */
   databaseUrl: string | undefined;
+  /** مستوى السجل. */
   logLevel: string;
+  /** ملف اختياري يُنسخ إليه السجل مع stdout (LOG_FILE): في compose يقرؤه المراقب لمؤشرات 5xx وزمن الحفظ والنبضة. */
+  logFile: string | undefined;
   rateLimit: { max: number; timeWindowMs: number };
   workerIntervalMs: number;
   /** console: يسجل الرسالة مقنَّعة ويحسبها مرسلة (بيئة التطوير). file: يكتب كل رسالة ملف JSON كامل النص (لفحص التسليم آليًا).
@@ -63,8 +66,14 @@ function trustProxyOf(value: string | undefined): boolean | string {
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  // APP_ENV هو المرجع (NODE_ENV يضبطه Dockerfile بـproduction دائمًا حتى في وضع المطور)
-  const appEnv = env.APP_ENV === "production" ? "production" : env.APP_ENV === "staging" ? "staging" : "development";
+  // (P1-06 من مراجعة الإنتاج) APP_ENV الصريح فقط: قيمة مجهولة أو فارغة (مثل prod أو "") خطأ إعداد يوقف الإقلاع —
+  // التحول الصامت إلى development كان يشغّل إعدادات تطوير بلا فحوص الإنتاج بلا إنذار. الغائب فقط يعني التطوير
+  // (بيئة المطور بلا إعداد)، وفي الإنتاج يضبطه compose/Dockerfile صراحة
+  const rawEnv = env.APP_ENV;
+  if (rawEnv !== undefined && rawEnv !== "development" && rawEnv !== "staging" && rawEnv !== "production") {
+    throw new Error(`APP_ENV غير معروف (${JSON.stringify(rawEnv)}): القيم المقبوبة development | staging | production`);
+  }
+  const appEnv = rawEnv === "production" ? "production" : rawEnv === "staging" ? "staging" : "development";
   const isProduction = appEnv === "production";
   // فحص إقلاع الإنتاج: كل ما يلي قاتل — لا يعمل الخادم بإعداد ناقص أو غير آمن
   if (isProduction) {
@@ -88,6 +97,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     port: int(env.PORT, 8080),
     databaseUrl: env.DATABASE_URL,
     logLevel: env.LOG_LEVEL ?? "info",
+    logFile: env.LOG_FILE || undefined,
     rateLimit: { max: int(env.RATE_LIMIT_MAX, 30), timeWindowMs: int(env.RATE_LIMIT_WINDOW_MS, 60_000) },
     workerIntervalMs: int(env.WORKER_INTERVAL_MS, 5_000),
     emailProvider: env.EMAIL_PROVIDER === "none" ? "none" : env.EMAIL_PROVIDER === "file" ? "file" : env.EMAIL_PROVIDER === "smtp" ? "smtp" : "console",

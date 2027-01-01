@@ -15,7 +15,7 @@ if (!config.databaseUrl) {
   process.exit(1);
 }
 
-const logger = buildLogger(config.logLevel);
+const logger = buildLogger(config.logLevel, undefined, config.logFile);
 const pool = createPool(config.databaseUrl);
 // اتصال خمول ينكسر عند اضطراب القاعدة؛ بلا مستمع يسقط العامل بجملة unhandled error
 pool.on("error", (err) => {
@@ -99,8 +99,9 @@ async function tick(): Promise<void> {
     const purgedEvents = await purgeOldConfirmEvents(pool);
     if (purgedCandidates || purgedEvents) logger.info({ purgedCandidates, purgedEvents }, "privacy purge removed stale candidate rows and old confirm events");
   }
-  // نبضة كل ستين دورة (المراقبة 7.3): غيابها عشر دقائق يعني أن العامل توقف عن العمل
-  if (ticks % 60 === 0) logger.info({ tick: ticks, pid: process.pid }, "worker heartbeat");
+  // نبضة أولى عند الإقلاع ثم كل ستين دورة (المراقبة 7.3): غيابها عشر دقائق يعني أن العامل توقف عن العمل؛
+  // النبضة الأولى فورية فتُثبت «العملية حية وتنجز دوراتها» من الإقلاع لا بعد خمس دقائق
+  if (ticks === 1 || ticks % 60 === 0) logger.info({ tick: ticks, pid: process.pid }, "worker heartbeat");
 }
 
 while (running) {

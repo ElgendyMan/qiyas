@@ -22,7 +22,17 @@ interface LoggedRequest {
 
 /** سجل منظم مع تقنيع تلقائي: أي رسالة خطأ أو أثر يحوي بريدًا يُكتب مقنَّعًا (المواصفات 9.2)،
  * ومسار الطلب يُكتب قالبًا لا رابطًا فعليًا (P1-09). */
-export function buildLogger(level: string, destination?: pino.DestinationStream): pino.Logger {
+/** destination: مخرج بديل (الاختبارات). file: مسار يُنسخ إليه السجل مع stdout (LOG_FILE في compose) —
+ * يبقى docker logs كما هو ويقرأ المراقب الملف لمؤشرات 5xx وزمن الحفظ والنبضة. */
+export function buildLogger(level: string, destination?: pino.DestinationStream, file?: string): pino.Logger {
+  const stream =
+    destination ??
+    (file
+      ? pino.multistream([
+          { stream: process.stdout },
+          { stream: pino.destination({ dest: file, mkdir: true, sync: false }) },
+        ])
+      : undefined);
   return pino(
     {
       level,
@@ -48,6 +58,6 @@ export function buildLogger(level: string, destination?: pino.DestinationStream)
         },
       },
     },
-    destination,
+    stream,
   );
 }

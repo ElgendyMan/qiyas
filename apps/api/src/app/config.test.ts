@@ -22,6 +22,18 @@ describe("deriveSignedLinkSecret", () => {
 });
 
 /** بوابة إقلاع الإنتاج (المرحلة 1): كل نقص أو ضعف في الإعداد قاتل — الإقلاع يرفض. */
+describe("APP_ENV الصريح (P1-06): لا تحول صامت إلى development", () => {
+  it("الغائب يعني التطوير (بيئة المطور بلا إعداد)، والقيم الثلاث الصريحة مقبولة كما هي", () => {
+    expect(readConfig({}).appEnv).toBe("development");
+    expect(readConfig({ APP_ENV: "development" }).appEnv).toBe("development");
+    expect(readConfig({ APP_ENV: "staging" }).appEnv).toBe("staging");
+    expect(readConfig({ APP_ENV: "production", EMAIL_PROVIDER: "smtp", SMTP_HOST: "smtp.example.com", JWT_SECRET: "x".repeat(48), WEB_BASE_URL: "https://qiyas.example.com" }).appEnv).toBe("production");
+  });
+
+  it.each(["prod", "", "Production", "test", "dev "])("يرفض APP_ENV=%j — خطأ إعداد يوقف الإقلاع بدل إعدادات تطوير صامتة", (value) => {
+    expect(() => readConfig({ APP_ENV: value })).toThrow(/APP_ENV غير معروف/);
+  });
+});
 describe("فحص إقلاع الإنتاج (APP_ENV=production)", () => {
   const base = {
     APP_ENV: "production",

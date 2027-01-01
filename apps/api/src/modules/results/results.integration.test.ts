@@ -487,6 +487,8 @@ describe.skipIf(!url)("النتائج وخط القرار: المقارنة وا
       (await pool().query("SELECT count(*)::int AS n FROM email_log WHERE company_id = $1 AND lower(to_email) = 'c-result@example.com'", [company.companyId])).rows[0].n,
     );
     expect(mailBefore).toBeGreaterThan(0);
+    // (P1-05 من مراجعة الإنتاج) أحداث تأكيد البريد تحمل بريد المتقدم وعنوان IP: تُمحى مع حذفه، وأحداث بريد آخر في الشركة نفسها تبقى
+    await pool().query("INSERT INTO confirm_code_events (company_id, email, ip) VALUES ($1, 'c-result@example.com', '203.0.113.9'), ($1, 'other-person@example.com', '203.0.113.9')", [company.companyId]);
     const deleted = await app.inject({ method: "DELETE", url: `/api/candidates/${candidateId}`, headers: owner() });
     expect(deleted.statusCode, deleted.body).toBe(200);
     expect(deleted.json() as DeletedResponse).toEqual({ id: candidateId, deleted: true });
@@ -494,6 +496,8 @@ describe.skipIf(!url)("النتائج وخط القرار: المقارنة وا
     expect((await pool().query("SELECT 1 FROM candidates WHERE id = $1", [candidateId])).rows).toHaveLength(0);
     expect((await pool().query("SELECT 1 FROM attempts WHERE candidate_id = $1", [candidateId])).rows).toHaveLength(0);
     expect((await pool().query("SELECT 1 FROM pipeline_events WHERE candidate_id = $1", [candidateId])).rows).toHaveLength(0);
+    expect((await pool().query("SELECT 1 FROM confirm_code_events WHERE company_id = $1 AND email = 'c-result@example.com'", [company.companyId])).rows).toHaveLength(0);
+    expect((await pool().query("SELECT 1 FROM confirm_code_events WHERE company_id = $1 AND email = 'other-person@example.com'", [company.companyId])).rows).toHaveLength(1);
     expect((await pool().query("SELECT 1 FROM files WHERE id = $1", [cvId])).rows).toHaveLength(0);
     expect(existsSync(join(storageDir, "cv", company.companyId, cvId))).toBe(false);
     expect(await auditActions("candidate", candidateId)).toEqual(expect.arrayContaining(["candidate.stage", "candidate.cv", "candidate.delete"]));
