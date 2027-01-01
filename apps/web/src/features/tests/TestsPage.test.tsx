@@ -2,7 +2,7 @@
 /** اختبارات صفحة القوالب وقائمة الاختبارات (US-C5 وUS-C8): بطاقة القالب واستخدامه، اختبار جديد، فلتر الحالة، الأرشفة والنسخ. */
 import { describe, expect, it } from "vitest";
 import { templateSummary, testDetail, testList, testSummary } from "../../testing/fixtures.js";
-import { type ApiCall, alerts, buttonNamed, buttonsNamed, click, fieldLabeled, mockApi, render, setValue, stubConfirm, submit } from "../../testing/render.js";
+import { type ApiCall, alerts, buttonNamed, buttonsNamed, click, fieldLabeled, mockApi, render, setValue, submit } from "../../testing/render.js";
 import { TestsPage } from "./TestsPage.js";
 
 const EMPTY_LIST = { items: [], page: 1, page_size: 20, total: 0, total_pages: 0 };
@@ -92,13 +92,13 @@ describe("صفحة القوالب وقائمة الاختبارات", () => {
     expect(calls.at(-1)?.query.get("page_size")).toBe("20");
     expect(host.querySelectorAll("tbody tr")).toHaveLength(1);
 
-    const confirm = stubConfirm(false);
     await click(buttonNamed(host, "أرشفة"));
-    expect(confirm).toHaveBeenCalledWith("أرشفة «اختبار منشور»؟ تتوقف كل روابطه ودعواته فورًا وتبقى نتائجه ظاهرة.");
+    // نافذة التأكيد الموحدة (US-UX): بلا أرشفة حتى يُؤكَّد داخلها
+    const dialog = host.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog?.textContent).toContain("أرشفة «اختبار منشور»؟ تتوقف كل روابطه ودعواته فورًا وتبقى نتائجه ظاهرة.");
     expect(calls.some((call) => call.path.endsWith("/archive"))).toBe(false);
 
-    confirm.mockReturnValue(true);
-    await click(buttonNamed(host, "أرشفة"));
+    await click(buttonNamed(dialog!, "أرشفة"));
     expect(calls.find((call) => call.path.endsWith("/archive"))?.path).toBe("/tests/66666666-6666-4666-8666-666666666666/archive");
     expect(host.textContent).toContain("أُرشف الاختبار؛ توقفت روابطه ودعواته وبقيت نتائجه.");
     expect(rowOf(host, "اختبار منشور")).toBeUndefined();

@@ -6,8 +6,9 @@
 
 - `../Dockerfile` و`../docker-compose.yml` و`../web.nginx.conf` — النشر السحابي: صورة واحدة (الواجهة المبنية + خدمة البرمجة + العامل)، وnginx يخدم الواجهة الثابتة ويحوّل `/api`.
 - `gateway.mjs` — بوابة التحضير بلا Docker: تنفذ سلوك nginx نفسه (ملف ثابت + تمرير `/api` بلا سقوط البادئة + كتابة `X-Forwarded-For`)، لصناديق التشغيل التي لا nginx فيها.
-- `backup.sh` — النسخة اليومية (pg_dump مضغوط، احتفاظ سبعة أيام).
+- `backup.sh` — النسخة الدورية (pg_dump مضغوط، احتفاظ سبعة أيام؛ الفاصل `BACKUP_INTERVAL_SEC` والافتراضي 6 ساعات).
 - `restore-drill.sh` — تمرين الاستعادة الموثق: استعادة آخر نسخة إلى قاعدة فحص، ومطابقة الصفوف في الجداول الرئيسية، ثم تشغيل الخدمة عليها ونقطة الجاهزية.
+- خدمة `backup-sync` في compose (البروفايل `offsite`) — مزامنة `infra/backups/` إلى مستقبِل rclone خارجي (S3 أو B2 أو SFTP…). النسخ على القرص نفسه تموت بموت الخادم، فانقلها خارجَه: اضبط المستقبِل بـ`rclone config` ثم `RCLONE_REMOTE` في `.env` وشغّل `docker compose -f docker-compose.prod.yml --profile offsite up -d backup-sync`.
 
 ## النشر إلى الإنتاج (خطوة بخطوة)
 
@@ -26,7 +27,7 @@
 
 ### Docker Compose (خادم واحد)
 
-اضبط `DOMAIN` (سجل DNS يشير إلى الخادم) و`WEB_BASE_URL=https://<DOMAIN>` في `.env`، ثم من `infra/`: `docker compose -f docker-compose.prod.yml --env-file .env up -d --build`. الواجهة تُبنى داخل الصورة، وCaddy يوفر HTTPS، وخدمة `backup` تحفظ نسخة يومية في `infra/backups/` (انقلها خارج الخادم)، وخدمة `monitor` تفحص الجاهزية والطابور والتخزين ونسخة اليوم كل 5 دقائق (تنبيه إلى `ALERT_WEBHOOK_URL` إن ضُبط). السلسلة: Caddy → nginx (الواجهة و`/api`) → الخدمة؛ nginx يمرر `X-Forwarded-Proto` من Caddy فترى الخدمة https الصحيح.
+اضبط `DOMAIN` (سجل DNS يشير إلى الخادم) و`WEB_BASE_URL=https://<DOMAIN>` في `.env`، ثم من `infra/`: `docker compose -f docker-compose.prod.yml --env-file .env up -d --build`. الواجهة تُبنى داخل الصورة، وCaddy يوفر HTTPS، وخدمة `backup` تحفظ نسخة كل `BACKUP_INTERVAL_SEC` (الافتراضي 6 ساعات) في `infra/backups/` (انقلها خارج الخادم أو شغّل بروفايل `offsite`)، وخدمة `monitor` تفحص الجاهزية والطابور والتخزين ونسخة داخل 24 ساعة كل 5 دقائق (تنبيه إلى `ALERT_WEBHOOK_URL` إن ضُبط). السلسلة: Caddy → nginx (الواجهة و`/api`) → الخدمة؛ nginx يمرر `X-Forwarded-Proto` من Caddy فترى الخدمة https الصحيح.
 
 **الفحص على النطاق:** `https://<DOMAIN>/readyz` يصل إلى الخدمة عبر nginx (يعيد 503 إن لم تكن القاعدة جاهزة) — يصلح لمراقب خارجي. `docker compose ps` يعرض `api` بصحة `healthy` بعد اكتمال الهجرات والبذر، وعليه ينتظر `backup` قبل أول نسخة فلا تُنسخ قاعدة بلا مخطط.
 

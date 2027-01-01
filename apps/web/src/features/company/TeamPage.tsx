@@ -3,6 +3,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { companyApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
+import { ConfirmDialog } from "../../shared/ui/ConfirmDialog.js";
 import { Field } from "../../shared/ui/Field.js";
 
 export function TeamPage() {
@@ -11,6 +12,8 @@ export function TeamPage() {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  /** العضو المنتظر تأكيد تغيير حالته (US-UX): نافذة موحدة بدل window.confirm. */
+  const [confirmToggle, setConfirmToggle] = useState<TeamMember | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -46,12 +49,13 @@ export function TeamPage() {
   async function toggleStatus(member: TeamMember) {
     setError(null);
     const next = member.status === "disabled" ? "active" : "disabled";
-    if (!window.confirm(next === "disabled" ? t("team.confirmDisable", { name: member.name }) : t("team.confirmEnable", { name: member.name }))) return;
     try {
       await companyApi.setMemberStatus(member.id, next);
       await refresh();
     } catch (caught) {
       setError(caught);
+    } finally {
+      setConfirmToggle(null);
     }
   }
 
@@ -91,7 +95,7 @@ export function TeamPage() {
                 <td className="p-3 text-end">
                   {/* المالك لا يُعطّل نفسه (الخادم يرفض تعديل الذات) فلا زر في سطره، والمدعو يُفعَّل بقبول دعوته */}
                   {member.status !== "invited" && member.role !== "owner" ? (
-                    <button type="button" onClick={() => toggleStatus(member)} className="rounded-lg border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50">
+                    <button type="button" onClick={() => setConfirmToggle(member)} className="rounded-lg border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50">
                       {member.status === "disabled" ? t("team.enable") : t("team.disable")}
                     </button>
                   ) : null}
@@ -101,6 +105,15 @@ export function TeamPage() {
           </tbody>
         </table>
       </div>
+
+      {confirmToggle ? (
+        <ConfirmDialog
+          body={confirmToggle.status === "disabled" ? t("team.confirmEnable", { name: confirmToggle.name }) : t("team.confirmDisable", { name: confirmToggle.name })}
+          confirmLabel={t("common.confirm")}
+          onConfirm={() => void toggleStatus(confirmToggle)}
+          onClose={() => setConfirmToggle(null)}
+        />
+      ) : null}
     </div>
   );
 }

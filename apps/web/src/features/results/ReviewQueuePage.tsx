@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n/index.js";
 import { resultsApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { formatDateTime } from "../../shared/format.js";
+import { Loading } from "../../shared/ui/Loading.js";
 
 const PRIMARY = "rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50";
 const BUTTON = "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";
@@ -39,7 +40,7 @@ export function ReviewQueuePage() {
   }, [load]);
 
   if (error !== null) return <ErrorBanner error={error} />;
-  if (items === null) return <p className="text-sm text-slate-500">{t("common.loading")}</p>;
+  if (items === null) return <Loading className="py-2" />;
 
   const text = (ar: string | null, en: string | null) => (lang === "ar" ? ar ?? en : en ?? ar);
 

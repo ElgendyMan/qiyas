@@ -3,6 +3,10 @@
 # تُشغَّل من مجدول المزود مرة يوميًا بعد التحقق اليدوي الأول من الاستعادة
 set -eu
 
+# (P3 من تدقيق المراجعة) النسخة فيها بيانات المتقدمين: لا تُقرأ لأي مستخدم على السيرفر سوى من يشغّل النسخ.
+# تُوضع قبل mkdir فترث كل ملفات النسخة (sql وtar.gz وcounts وmanifest) الإذن 600.
+umask 077
+
 # أدوات postgres من PATH، أو من توزيعة pgserver المضمّنة في بيئة الصندوق
 if ! command -v pg_dump >/dev/null 2>&1; then
   for candidate in /home/z/.venv/lib/python*/site-packages/pgserver/pginstall/bin; do
@@ -16,8 +20,11 @@ mkdir -p "$BACKUP_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
 # No pipe: dash has no pipefail, and a failed dump must fail the whole backup.
-pg_dump -f "$BACKUP_DIR/qiyas-$STAMP.sql" "$DATABASE_URL"
-gzip "$BACKUP_DIR/qiyas-$STAMP.sql"
+# (P3 من تدقيق المراجعة) فشل pg_dump في منتصف النسخ لا يترك ملفًا ناقصًا على القرص يبدو نسخة:
+# يُمسح فورًا ثم يفشل النسخ كله — فلا يستعد أحد ملفًا مقطوعًا ظنًا أنه سليم.
+SQL_PATH="$BACKUP_DIR/qiyas-$STAMP.sql"
+pg_dump -f "$SQL_PATH" "$DATABASE_URL" || { rm -f "$SQL_PATH"; echo "backup failed: pg_dump (partial file removed)"; exit 1; }
+gzip "$SQL_PATH"
 
 # (المرحلة 4-و، ثم P1-10 من تدقيق الإنتاج) الملفات المرفوعة (شعارات وسِيَر) جزء من البيانات:
 # تُنسخ مع القاعدة، وفشل الأرشفة يفشل النسخة كاملة (لا `|| true` يعلن النجاح بعد فشل صامت)،

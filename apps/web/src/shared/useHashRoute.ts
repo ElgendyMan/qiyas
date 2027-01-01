@@ -20,7 +20,11 @@ export function useHashRoute(defaultPath = "/login"): Route {
   };
   const [route, setRoute] = useState<Route>(parse);
   useEffect(() => {
-    const onChange = () => setRoute(parse());
+    const onChange = () => {
+      setRoute(parse());
+      // صفحة جديدة تبدأ من أعلاها: من يتنقل من أسفل صفحة طويلة لا يهبط منتصف التالية (US-UX)
+      window.scrollTo(0, 0);
+    };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);

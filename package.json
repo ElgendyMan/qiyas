@@ -32,7 +32,8 @@
     "overrides": {
       "fast-jwt": ">=6.3.8",
       "minimatch": ">=11.0.25",
-      "minimatch@11": "^11.0.25"
+      "minimatch@11": "^11.0.25",
+      "glob": ">=15.0.14"
     }
   },
   "dependencies": {

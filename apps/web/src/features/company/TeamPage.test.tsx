@@ -37,7 +37,6 @@ async function mount(lang: "ar" | "en" = "ar") {
 const button = (scope: Element, name: string) => [...scope.querySelectorAll("button")].find((item) => item.textContent?.trim() === name) ?? null;
 const rowOf = (host: HTMLElement, email: string) => [...host.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes(email)) ?? null;
 const patches = (calls: ApiCall[]) => calls.filter((call) => call.method === "PATCH").map((call) => [call.path, call.body]);
-const confirmNext = (answer: boolean) => vi.spyOn(window, "confirm").mockReturnValue(answer);
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -60,9 +59,13 @@ describe("TeamPage", () => {
   });
 
   it("تعطيل عضو بتأكيد يرسل PATCH بالحالة ويعرض «معطل» وزر «إعادة تفعيل»", async () => {
-    confirmNext(true);
     const { host, calls } = await mount();
     await click(button(rowOf(host, HR.email) ?? host, "تعطيل"));
+    // نافذة التأكيد الموحدة (US-UX): بلا نداء حتى يُؤكَّد داخلها
+    const dialog = host.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain(`تعطيل «${HR.name}»؟ يُمنع دخوله فورًا ويبقى كل أثره.`);
+    expect(patches(calls)).toEqual([]);
+    await click(button(dialog!, "تأكيد"));
     await tick();
     expect(patches(calls)).toEqual([["/users/u-hr", { status: "disabled" }]]);
     expect(calls.filter((call) => call.method === "GET")).toHaveLength(2);
@@ -72,20 +75,24 @@ describe("TeamPage", () => {
   });
 
   it("إلغاء التأكيد لا يرسل شيئًا", async () => {
-    confirmNext(false);
     const { host, calls } = await mount();
     await click(button(rowOf(host, HR.email) ?? host, "تعطيل"));
+    const dialog = host.querySelector('[role="dialog"]');
+    expect(dialog).toBeTruthy();
+    await click(button(dialog!, "إلغاء"));
     await tick();
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(patches(calls)).toEqual([]);
     expect(rowOf(host, HR.email)?.textContent).toContain("نشط");
   });
 
   it("إعادة تفعيل عضو معطّل ترسل PATCH بالحالة النشطة", async () => {
-    confirmNext(true);
     const { host, calls } = await mount();
     await click(button(rowOf(host, HR.email) ?? host, "تعطيل"));
+    await click(button(host.querySelector('[role="dialog"]')!, "تأكيد"));
     await tick();
     await click(button(rowOf(host, HR.email) ?? host, "إعادة تفعيل"));
+    await click(button(host.querySelector('[role="dialog"]')!, "تأكيد"));
     await tick();
     expect(patches(calls)).toEqual([
       ["/users/u-hr", { status: "disabled" }],
@@ -95,11 +102,10 @@ describe("TeamPage", () => {
   });
 
   it("بالإنجليزية: التأكيد وأسماء الأزرار إنجليزية", async () => {
-    const confirm = confirmNext(false);
     const { host, calls } = await mount("en");
     await click(button(rowOf(host, HR.email) ?? host, "Disable"));
-    await tick();
-    expect(confirm).toHaveBeenCalledWith(`Disable "${HR.name}"? They are blocked immediately and all their history stays.`);
+    const dialog = host.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain(`Disable "${HR.name}"? They are blocked immediately and all their history stays.`);
     expect(patches(calls)).toEqual([]);
     expect(button(rowOf(host, OWNER.email) ?? host, "Disable")).toBeNull();
   });

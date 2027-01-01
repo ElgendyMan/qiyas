@@ -66,10 +66,19 @@ export function lastHeartbeatAge(lines: readonly LogLine[], now: number): number
   return last ? now - last.time : Number.POSITIVE_INFINITY;
 }
 
-/** نسخة اليوم موجودة؟ اسم ملف النسخ qiyas-YYYYMMDD-HHMMSS.sql.gz (infra/deploy/backup.sh). */
-export function hasBackupOfToday(filenames: readonly string[], now: Date): boolean {
-  const today = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}${String(now.getUTCDate()).padStart(2, "0")}`;
-  return filenames.some((name) => name.startsWith(`qiyas-${today}-`) && name.endsWith(".sql.gz"));
+/** نسخة حديثة موجودة؟ اسم ملف النسخ qiyas-YYYYMMDD-HHMMSS.sql.gz (infra/deploy/backup.sh).
+ * نافذة 26 ساعة متداولة من طابع الملف لا يوم تقويم: نسخة كل 6 ساعات (BACKUP_INTERVAL_SEC) تعبر
+ * منتصف الليل فلا يعلن المراقب فشلًا كاذبًا بين آخر نسخة والتالية، والساعتان الزائدتان فوق
+ * دورة النسخ هامش أمان لتأخر النسخة أو تعطل لحظي — نسخة عمرها 25 ساعة تعني تعطلًا حقيقيًا
+ * لا إزعاجًا كل خمس دقائق (P2 من تدقيق المراجعة). */
+export function hasRecentBackup(filenames: readonly string[], now: Date, windowMs = 26 * 60 * 60_000): boolean {
+  return filenames.some((name) => {
+    const stamp = /^qiyas-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.sql\.gz$/.exec(name);
+    if (!stamp) return false;
+    const [, y, mo, d, h, mi, s] = stamp;
+    const at = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s));
+    return now.getTime() - at >= 0 && now.getTime() - at <= windowMs;
+  });
 }
 
 /** حجم مجلد بالميغابايت (للاستهلاك مقابل السعة). */
@@ -86,4 +95,28 @@ export function dirSizeMb(path: string): number {
   } catch {
     return 0;
   }
+}
+
+/** هل يُرسل هذا التنبيه الآن؟ منع تكرار التنبيه نفسه كل خمس دقائق (P4 من تدقيق المراجعة):
+ * المراقب يعمل كل خمس دقائق، وعطل مستمر (خدمة ساقطة مثلًا) كان سيصبّ نفس الرسالة على القناة
+ * كل خمس دقائق. بصمة التنبيهات تُحفظ في ملف حالة (ALERT_STATE_FILE): البصمة نفسها داخل نافذة
+ * الكتم لا تُرسل، وتغيّرها أو انقضاء النافذة يرسل من جديد — فالعطل المستمر يُذكَّر كل نافذة
+ * لا يُنسى. بلا ملف حالة أو بلا قدرة على الكتابة يُرسل دائمًا (الفشل يفتح لا يُسكت).
+ * الوقت المحفوظ وقت أول إرسال للبصمة لا كل فحص: وإلا ما انتهت النافذة أبدًا. */
+export function shouldSendAlert(signature: string, now: Date, stateFile: string | undefined, muteMs = 6 * 60 * 60_000): boolean {
+  if (!stateFile) return true;
+  let previous: { signature?: string; at?: number } = {};
+  try {
+    previous = JSON.parse(fs.readFileSync(stateFile, "utf8")) as { signature?: string; at?: number };
+  } catch {
+    // بلا حالة سابقة (أول تشغيل أو ملف تالف): أرسل
+  }
+  const same = previous.signature === signature && typeof previous.at === "number" && now.getTime() - previous.at < muteMs;
+  const at = same && typeof previous.at === "number" ? previous.at : now.getTime();
+  try {
+    fs.writeFileSync(stateFile, JSON.stringify({ signature, at }));
+  } catch {
+    return true;
+  }
+  return !same;
 }

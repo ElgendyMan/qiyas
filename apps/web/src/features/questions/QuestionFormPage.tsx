@@ -1,15 +1,19 @@
 /** نموذج السؤال الخاص (US-C4): الأنواع الأربعة، تحقق قبل الحفظ عند الحقول، وسم «ينقص حقل»/«مستخدم»، ومعاينة كما يراها المتقدم. */
 
 import { QUESTION_SECTIONS, QUESTION_TYPES, type QuestionType, type QuestionView, SPECIALITIES, type SpecialityName } from "@qiyas/contracts";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { questionApi } from "../../shared/api.js";
+import { DirtyGuardDialog } from "../../shared/DirtyGuardDialog.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { bannerFor, detailsOf, errorCode, fieldNotes, issueText } from "../../shared/errors.js";
 import { Badge } from "../../shared/ui/Badge.js";
+import { ConfirmDialog } from "../../shared/ui/ConfirmDialog.js";
 import { FieldError } from "../../shared/ui/FieldError.js";
+import { Loading } from "../../shared/ui/Loading.js";
 import { Modal } from "../../shared/ui/Modal.js";
 import { Select } from "../../shared/ui/Select.js";
+import { useDirtyGuard } from "../../shared/useDirtyGuard.js";
 import { navigate, useHashRoute } from "../../shared/useHashRoute.js";
 import { useQuestionLabels } from "./labels.js";
 import { QuestionPreview } from "./QuestionPreview.js";
@@ -48,9 +52,12 @@ export function QuestionFormPage({ id }: { id: string | null }) {
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
+  /** آخر نسخة محفوظة كسلسلة: مسودتها نفسها تعني لا تعديلات غير محفوظة (US-UX). */
+  const savedJsonRef = useRef<string>(JSON.stringify(newDraft()));
   const [showPreview, setShowPreview] = useState(false);
   const [previewLang, setPreviewLang] = useState<"ar" | "en">("ar");
   const [rejectedTest, setRejectedTest] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   useEffect(() => {
     if (id === null) return;
@@ -59,10 +66,15 @@ export function QuestionFormPage({ id }: { id: string | null }) {
       .get(id)
       .then((found) => {
         setView(found);
-        setDraft(fromQuestion(found));
+        const loaded = fromQuestion(found);
+        setDraft(loaded);
+        savedJsonRef.current = JSON.stringify(loaded);
       })
       .catch(setLoadError);
   }, [id]);
+
+  // حارس التعديلات غير المحفوظة (US-UX): الفرق بين المسودة وآخر نسخة محفوظة
+  const guard = useDirtyGuard(JSON.stringify(draft) !== savedJsonRef.current);
 
   const issues = useMemo(() => draftIssues(draft), [draft]);
   const serverNotes = useMemo(() => fieldNotes(error, lang, t("common.invalidValue")), [error, lang, t]);
@@ -100,11 +112,14 @@ export function QuestionFormPage({ id }: { id: string | null }) {
     try {
       const saved = isNew ? await questionApi.create(toPayload(draft)) : await questionApi.update(id, toPayload(draft));
       if (isNew) {
+        guard.markClean();
         navigate(`/questions/${saved.id}/edit?saved=1&from=${encodeURIComponent(backUrl)}`);
         return;
       }
       setView(saved);
-      setDraft(fromQuestion(saved));
+      const loaded = fromQuestion(saved);
+      setDraft(loaded);
+      savedJsonRef.current = JSON.stringify(loaded);
       setTouched(new Set());
       setSubmitted(false);
       setNotice(t("form.saved"));
@@ -120,11 +135,10 @@ export function QuestionFormPage({ id }: { id: string | null }) {
     setError(null);
     setRejectedTest(null);
     setNotice("");
-    // «مستخدم» (القاعدة 4): الحذف يرفضه الخادم برسالته؛ فلا رسالة تأكيد له
-    if (!view?.is_used_in_published && !window.confirm(t("form.deleteConfirm"))) return;
     setBusy("delete");
     try {
       await questionApi.remove(id);
+      guard.markClean();
       navigate("/questions?source=company&deleted=1");
     } catch (caught) {
       setError(caught);
@@ -137,11 +151,17 @@ export function QuestionFormPage({ id }: { id: string | null }) {
     }
   }
 
-  if (!isNew && !view && !loadError) return <p className="text-sm text-slate-500">{t("common.loading")}</p>;
+  /** «مستخدم» (القاعدة 4): الحذف يرفضه الخادم برسالته؛ فتأكيد للغير مستخدم فقط (US-UX: نافذة موحدة). */
+  function requestRemove() {
+    if (view?.is_used_in_published) void remove();
+    else setConfirmRemove(true);
+  }
+
+  if (!isNew && !view && !loadError) return <Loading className="py-2" />;
   if (loadError) {
     return (
       <div className="w-full max-w-3xl space-y-3">
-        <ErrorBanner error={loadError} fallbackAr={t("form.loadError")} />
+        <ErrorBanner error={loadError} fallback={t("form.loadError")} />
         <button type="button" onClick={() => navigate(backUrl)} className={`${BUTTON} text-sky-700`}>
           {t("browse.back")}
         </button>
@@ -331,7 +351,7 @@ export function QuestionFormPage({ id }: { id: string | null }) {
             {t("common.save")}
           </button>
           {!isNew ? (
-            <button type="button" disabled={busy !== null} onClick={() => void remove()} className={`${BUTTON} text-red-700`}>
+            <button type="button" disabled={busy !== null} onClick={requestRemove} className={`${BUTTON} text-red-700`}>
               {t("common.delete")}
             </button>
           ) : null}
@@ -343,6 +363,11 @@ export function QuestionFormPage({ id }: { id: string | null }) {
           <QuestionPreview question={previewSnapshot(draft)} mode="candidate" previewLang={previewLang} onPreviewLang={setPreviewLang} />
         </Modal>
       ) : null}
+
+      {confirmRemove ? (
+        <ConfirmDialog body={t("form.deleteConfirm")} confirmLabel={t("common.delete")} busy={busy === "delete"} onConfirm={() => void remove()} onClose={() => setConfirmRemove(false)} />
+      ) : null}
+      <DirtyGuardDialog guard={guard} />
     </div>
   );
 }

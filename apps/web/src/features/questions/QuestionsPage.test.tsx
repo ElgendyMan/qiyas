@@ -2,7 +2,7 @@
 /** اختبارات صفحة تصفح الأسئلة (US-C3): الصفحات والبحث الحي وثبات الفلاتر، الوسوم، المعاينة، ورفض حذف المستخدم. */
 import { describe, expect, it } from "vitest";
 import { listPage, questionView } from "../../testing/fixtures.js";
-import { type ApiCall, alerts, buttonNamed, buttonsNamed, click, errorReply, mockApi, render, setValue, stubConfirm, tick } from "../../testing/render.js";
+import { type ApiCall, alerts, buttonNamed, buttonsNamed, click, errorReply, mockApi, render, setValue, tick } from "../../testing/render.js";
 import { QuestionsPage } from "./QuestionsPage.js";
 
 function tab(host: HTMLElement, name: string): HTMLButtonElement {
@@ -105,11 +105,11 @@ describe("صفحة تصفح الأسئلة", () => {
         : { body: listPage([used]) },
     );
     window.location.hash = "/questions?source=company";
-    const confirm = stubConfirm(true);
     const { host, errors } = await render(<QuestionsPage />);
 
     await click(buttonNamed(host, "حذف"));
-    expect(confirm).not.toHaveBeenCalled();
+    // «مستخدم» (القاعدة 4): الحذف يرفضه الخادم برسالته، فلا نافذة تأكيد له
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(alerts(host)).toContain(message);
     expect(host.querySelector("tbody tr")).toBeTruthy();
     await click(buttonNamed(host, "فتح الاختبار الذي يستخدمه"));
@@ -127,17 +127,18 @@ describe("صفحة تصفح الأسئلة", () => {
       return { body: listPage(deleted ? [] : [questionView({ shape: { title_ar: "سؤال سيُحذف" } })]) };
     });
     window.location.hash = "/questions?source=company";
-    const confirm = stubConfirm(false);
     const { host, errors } = await render(<QuestionsPage />);
 
     await click(buttonNamed(host, "حذف"));
-    expect(confirm).toHaveBeenCalledWith("حذف هذا السؤال نهائيًا؟ سيُزال من الاختبارات المسوّدة التي تستخدمه.");
+    // نافذة التأكيد الموحدة (US-UX): بلا حذف حتى يُؤكَّد داخلها
+    const dialog = host.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog?.textContent).toContain("حذف هذا السؤال نهائيًا؟ سيُزال من الاختبارات المسوّدة التي تستخدمه.");
     expect(deleted).toBe(false);
     expect(host.textContent).toContain("سؤال سيُحذف");
 
-    confirm.mockReturnValue(true);
-    await click(buttonNamed(host, "حذف"));
+    await click(buttonNamed(dialog!, "حذف"));
     expect(deleted).toBe(true);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(host.textContent).toContain("حُذف السؤال.");
     expect(host.textContent).toContain("لا توجد نتائج.");
     expect(errors).toEqual([]);

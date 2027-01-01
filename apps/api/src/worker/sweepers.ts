@@ -4,8 +4,9 @@ import type { Pool } from "pg";
 import { closeExpiredAttempt } from "../modules/attempts/attempts.service.js";
 
 export const MAX_EMAIL_ATTEMPTS = 5;
-/** مهلة استرجاع صف حُجز بـsending ثم انقطع العامل قبله (دقيقة): بعدها يُعاد للطابور. */
-export const SENDING_STUCK_MINUTES = 1;
+/** مهلة استرجاع صف حُجز بـsending ثم انقطع العامل قبله (دقيقتان): أقصى زمن إرسال SMTP هو 10 ثوانٍ لكل
+ * خطوة من خطوات الحوار الست تقريبًا، فالدقيقة الواحدة قد تسترجع صفًا لا يزال يُرسل فيُكرر البريد. */
+export const SENDING_STUCK_MINUTES = 2;
 
 export interface EmailQueueRow {
   id: string;

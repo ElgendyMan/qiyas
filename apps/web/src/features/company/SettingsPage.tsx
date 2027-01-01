@@ -4,6 +4,7 @@ import { useI18n } from "../../i18n/index.js";
 import { companyApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { Field } from "../../shared/ui/Field.js";
+import { Loading } from "../../shared/ui/Loading.js";
 
 export function SettingsPage() {
   const { t } = useI18n();
@@ -57,7 +58,7 @@ export function SettingsPage() {
     }
   }
 
-  if (!settings) return <p className="text-sm text-slate-500">{t("common.loading")}</p>;
+  if (!settings) return <Loading className="py-2" />;
 
   return (
     <form className="mx-auto w-full max-w-xl space-y-5 rounded-2xl border border-slate-200 bg-white p-6" onSubmit={save}>

@@ -36,7 +36,7 @@ export function SharingPage({ id }: { id: string }) {
   if (loadError) {
     return (
       <div className="w-full max-w-3xl space-y-3">
-        <ErrorBanner error={loadError} fallbackAr={t("share.loadError")} />
+        <ErrorBanner error={loadError} fallback={t("share.loadError")} />
         <button type="button" onClick={() => navigate("/tests")} className={`${BUTTON} text-sky-700`}>
           {t("builder.back")}
         </button>

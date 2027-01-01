@@ -9,6 +9,9 @@ import { I18nProvider, type Lang } from "../i18n/index.js";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
+// jsdom لا ينفذ scrollTo (التنقل يعيده لأعلى الصفحة): بديل صامت يمنع تنبيه «Not implemented»
+(window as { scrollTo: () => void }).scrollTo = () => {};
+
 export interface ApiCall {
   method: string;
   path: string;

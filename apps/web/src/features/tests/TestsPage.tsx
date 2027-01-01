@@ -10,6 +10,7 @@ import { fieldNotes, issueText } from "../../shared/errors.js";
 import { formatDate } from "../../shared/format.js";
 import { countLabel } from "../../shared/plural.js";
 import { Badge } from "../../shared/ui/Badge.js";
+import { ConfirmDialog } from "../../shared/ui/ConfirmDialog.js";
 import { Field } from "../../shared/ui/Field.js";
 import { Modal } from "../../shared/ui/Modal.js";
 import { Pagination } from "../../shared/ui/Pagination.js";
@@ -133,6 +134,8 @@ export function TestsPage() {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  /** الاختبار المنتظر تأكيد الأرشفة (US-UX): نافذة موحدة بدل window.confirm. */
+  const [confirmArchive, setConfirmArchive] = useState<TestSummary | null>(null);
   const [showNew, setShowNew] = useState(false);
 
   // القيمة الفارغة تعني «كل الحالات» ولا تُرسل
@@ -192,8 +195,6 @@ export function TestsPage() {
   }
 
   async function act(test: TestSummary, action: "archive" | "copy") {
-    const title = testTitle(test, lang, t("tests.untitled"));
-    if (action === "archive" && !window.confirm(t("tests.confirmArchive", { title }))) return;
     setNotice("");
     setError(null);
     setBusy(`${action}:${test.id}`);
@@ -210,6 +211,7 @@ export function TestsPage() {
       setError(caught);
     } finally {
       setBusy(null);
+      setConfirmArchive(null);
     }
   }
 
@@ -305,7 +307,7 @@ export function TestsPage() {
                             </button>
                           ) : null}
                           {test.status === "published" ? (
-                            <button type="button" disabled={busy !== null} onClick={() => void act(test, "archive")} className={BUTTON}>
+                            <button type="button" disabled={busy !== null} onClick={() => setConfirmArchive(test)} className={BUTTON}>
                               {t("tests.archive")}
                             </button>
                           ) : null}
@@ -336,6 +338,16 @@ export function TestsPage() {
             setShowNew(false);
             navigate(`/tests/${test.id}`);
           }}
+        />
+      ) : null}
+
+      {confirmArchive ? (
+        <ConfirmDialog
+          body={t("tests.confirmArchive", { title: testTitle(confirmArchive, lang, t("tests.untitled")) })}
+          confirmLabel={t("tests.archive")}
+          busy={busy !== null}
+          onConfirm={() => void act(confirmArchive, "archive")}
+          onClose={() => setConfirmArchive(null)}
         />
       ) : null}
     </div>

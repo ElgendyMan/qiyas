@@ -2,7 +2,7 @@
 /** اختبارات نموذج السؤال الخاص (US-C4): التحقق قبل الحفظ عند الحقل، الأنواع الأربعة، المعاينة كالمتقدم، ورفض حذف المستخدم. */
 import { describe, expect, it } from "vitest";
 import { questionView } from "../../testing/fixtures.js";
-import { type ApiCall, alerts, buttonNamed, click, errorReply, fieldLabeled, mockApi, render, setValue, stubConfirm, submit } from "../../testing/render.js";
+import { type ApiCall, alerts, buttonNamed, click, errorReply, fieldLabeled, mockApi, render, setValue, submit } from "../../testing/render.js";
 import { QuestionFormPage } from "./QuestionFormPage.js";
 
 const CORRECT_REQUIRED = "حدّد إجابة صحيحة واحدة من الاختيارات.";
@@ -173,12 +173,12 @@ describe("نموذج السؤال الخاص", () => {
         : { body: used },
     );
     window.location.hash = `/questions/${used.id}/edit`;
-    const confirm = stubConfirm(true);
     const { host, errors } = await render(<QuestionFormPage id={used.id} />);
     expect(host.textContent).toContain("مستخدم");
     expect(host.textContent).toContain("دخل اختبارًا منشورًا: لا يُحذف، وتعديله لا يمس ما سيراه المتقدم.");
     await click(buttonNamed(host, "حذف"));
-    expect(confirm).not.toHaveBeenCalled();
+    // «مستخدم» (القاعدة 4): الحذف يرفضه الخادم برسالته، فلا نافذة تأكيد له
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(alerts(host)).toEqual([message]);
     await click(buttonNamed(host, "فتح الاختبار الذي يستخدمه"));
     expect(window.location.hash).toBe(`#/tests/${testId}`);

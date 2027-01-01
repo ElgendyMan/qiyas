@@ -20,6 +20,8 @@
   },
   "common": {
     "loading": "Loading…",
+    "error": "Something went wrong; please try again.",
+    "confirm": "Confirm",
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
@@ -37,6 +39,12 @@
     "close": "Close",
     "notAvailable": "Not written in this language",
     "fixFields": "Fix the highlighted fields, then try again."
+  },
+  "guard": {
+    "title": "Unsaved changes",
+    "body": "You have unsaved changes; leaving now loses them.",
+    "stay": "Stay on this page",
+    "leave": "Leave without saving"
   },
   "count": {
     "question": {

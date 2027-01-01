@@ -324,7 +324,7 @@ export function ApplyPage({ token }: { token: string }) {
           <h2 className="text-xl font-bold">{t("apply.closedTitle")}</h2>
           {polite ? <p className="text-sm text-slate-700">{polite}</p> : null}
           {closed || code === "NOT_FOUND" ? <p className="text-sm text-slate-500">{t("apply.closedContact")}</p> : null}
-          {polite === null ? <ErrorBanner error={loadError} fallbackAr={t("apply.loadFailed")} /> : null}
+          {polite === null ? <ErrorBanner error={loadError} fallback={t("apply.loadFailed")} /> : null}
           <button type="button" onClick={() => setReload((count) => count + 1)} className={BUTTON}>
             {t("common.retry")}
           </button>

@@ -11,6 +11,7 @@ import { formatDateTime } from "../../shared/format.js";
 import { countLabel } from "../../shared/plural.js";
 import { Badge } from "../../shared/ui/Badge.js";
 import { FieldError } from "../../shared/ui/FieldError.js";
+import { Loading } from "../../shared/ui/Loading.js";
 import { Modal } from "../../shared/ui/Modal.js";
 import { NumberField } from "../../shared/ui/NumberField.js";
 import { localInputOf, localInputToIso } from "./sharing-logic.js";
@@ -192,7 +193,7 @@ export function LinksSection({ testId, open }: { testId: string; open: boolean }
       ) : null}
 
       {links === null ? (
-        <p className="text-sm text-slate-500">{t("common.loading")}</p>
+        <Loading className="py-2" />
       ) : links.length === 0 ? (
         <p className="text-sm text-slate-500">{t("share.linksEmpty")}</p>
       ) : (

@@ -8,6 +8,8 @@ import { applicantApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { formatDateTime } from "../../shared/format.js";
 import { Badge } from "../../shared/ui/Badge.js";
+import { ConfirmDialog } from "../../shared/ui/ConfirmDialog.js";
+import { Loading } from "../../shared/ui/Loading.js";
 import { navigate } from "../../shared/useHashRoute.js";
 
 const BUTTON = "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";
@@ -26,6 +28,7 @@ export function CandidatePage({ id, role }: { id: string; role: "owner" | "hr" }
   const [toStage, setToStage] = useState<PipelineStage>("tested");
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [cvError, setCvError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -44,7 +47,7 @@ export function CandidatePage({ id, role }: { id: string; role: "owner" | "hr" }
   }, [load]);
 
   if (error !== null) return <ErrorBanner error={error} />;
-  if (profile === null) return <p className="text-sm text-slate-500">{t("common.loading")}</p>;
+  if (profile === null) return <Loading className="py-2" />;
 
   const text = (ar: string | null, en: string | null) => (lang === "ar" ? ar ?? en : en ?? ar);
   const stageLabel = (value: PipelineStage) => t(`results.stage.${value}`);
@@ -101,12 +104,13 @@ export function CandidatePage({ id, role }: { id: string; role: "owner" | "hr" }
   }
 
   async function removeCandidate() {
-    if (!window.confirm(t("applicant.deleteConfirm", { name: profile!.candidate.name }))) return;
     try {
       await applicantApi.remove(id);
       navigate("/tests");
     } catch (caught) {
       setError(caught);
+    } finally {
+      setConfirmRemove(false);
     }
   }
 
@@ -123,7 +127,7 @@ export function CandidatePage({ id, role }: { id: string; role: "owner" | "hr" }
           </p>
         </div>
         {role === "owner" && (
-          <button type="button" onClick={() => void removeCandidate()} className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50">
+          <button type="button" onClick={() => setConfirmRemove(true)} className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50">
             {t("applicant.delete")}
           </button>
         )}
@@ -247,6 +251,15 @@ export function CandidatePage({ id, role }: { id: string; role: "owner" | "hr" }
           </ol>
         </section>
       )}
+
+      {confirmRemove && profile ? (
+        <ConfirmDialog
+          body={t("applicant.deleteConfirm", { name: profile.candidate.name })}
+          confirmLabel={t("common.delete")}
+          onConfirm={() => void removeCandidate()}
+          onClose={() => setConfirmRemove(false)}
+        />
+      ) : null}
     </div>
   );
 }

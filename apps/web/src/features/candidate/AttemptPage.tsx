@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n/index.js";
 import { candidateApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { errorCode } from "../../shared/errors.js";
+import { Loading } from "../../shared/ui/Loading.js";
 import {
   type AnswerEntry,
   type AnswerPayload,
@@ -389,7 +390,7 @@ export function AttemptPage({ token }: { token: string }) {
     if (code === "NOT_FOUND") return <Outcome title={t("app.name")} text={t("attempt.invalid")} days={null} />;
     return (
       <div className="w-full max-w-3xl space-y-3">
-        <ErrorBanner error={loadError} fallbackAr={t("attempt.loadFailed")} />
+        <ErrorBanner error={loadError} fallback={t("attempt.loadFailed")} />
         <button type="button" onClick={() => setRetry((count) => count + 1)} className={BUTTON}>
           {t("common.retry")}
         </button>
@@ -397,7 +398,7 @@ export function AttemptPage({ token }: { token: string }) {
     );
   }
   if (submittedDays !== null) return <Outcome title={t("attempt.confirmationTitle")} text={t("attempt.confirmationBody")} days={submittedDays} />;
-  if (!state) return <p className="text-sm text-slate-500">{t("common.loading")}</p>;
+  if (!state) return <Loading className="py-2" />;
   if (!inProgress) {
     // من أغلقها المتقدم فصفحة تأكيد، ومن أغلقها النظام لانتهاء الوقت فنصه؛ وكلاهما بلا رجوع ولا درجة
     const byCandidate = state.closure?.via === "candidate";
@@ -500,7 +501,8 @@ export function AttemptPage({ token }: { token: string }) {
           </nav>
           <section className={CARD}>
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <h2 dir="auto" className="select-none whitespace-pre-wrap text-lg font-semibold text-slate-900" onCopy={blockCopy} onCut={blockCopy} onPaste={blockCopy}>
+              {/* معرف ثابت من السؤال: يربط عنوانه بحقل إجابته (قارئ الشاشة يقرأ السؤال مع الحقل) */}
+              <h2 id={`q-title-${question.id}`} dir="auto" className="select-none whitespace-pre-wrap text-lg font-semibold text-slate-900" onCopy={blockCopy} onCut={blockCopy} onPaste={blockCopy}>
                 {questionText(question, lang)}
               </h2>
               <SaveIndicator entry={entry} />
@@ -512,6 +514,7 @@ export function AttemptPage({ token }: { token: string }) {
                   onChange={(event) => changeAnswer(question, { answer_text: event.target.value })}
                   maxLength={essayMax}
                   dir="auto"
+                  aria-labelledby={`q-title-${question.id}`}
                   placeholder={t("attempt.essayPlaceholder")}
                   className="min-h-40 w-full rounded-xl border border-slate-300 p-3 text-base text-slate-900"
                 />
@@ -520,7 +523,10 @@ export function AttemptPage({ token }: { token: string }) {
                 ) : null}
               </>
             ) : (
-              <div className="select-none space-y-2" onCopy={blockCopy} onCut={blockCopy} onPaste={blockCopy}>
+              // fieldset/legend: مجموعة الاختيار مجموعة دلاليًا، وعنوانها يقرأه قارئ الشاشة
+              // مع كل خيار — div كان يفصلهما (US-UX). النسخ محجوب على المجموعة كلها.
+              <fieldset className="select-none space-y-2 border-0 p-0" onCopy={blockCopy} onCut={blockCopy} onPaste={blockCopy}>
+                <legend className="sr-only">{questionText(question, lang)}</legend>
                 {optionList.map((option) => (
                   <label
                     key={option.value}
@@ -544,7 +550,7 @@ export function AttemptPage({ token }: { token: string }) {
                     )}
                   </label>
                 ))}
-              </div>
+              </fieldset>
             )}
             <div className="flex flex-wrap justify-between gap-2">
               <button type="button" disabled={index === 0} onClick={() => jump(index - 1)} className={BUTTON}>
@@ -599,7 +605,7 @@ export function AttemptPage({ token }: { token: string }) {
           <h2 className="text-lg font-semibold text-slate-900">{t("attempt.confirmTitle")}</h2>
           <p className="text-sm text-slate-700">{t("attempt.confirmBody", { answered: answeredCount, blank: blankCount })}</p>
           {blocked ? <ErrorBanner text={t("attempt.submitBlocked")} /> : null}
-          <ErrorBanner error={actionError} fallbackAr={t("attempt.submitFailed")} />
+          <ErrorBanner error={actionError} fallback={t("attempt.submitFailed")} />
           <div className="flex flex-wrap justify-between gap-2">
             <button type="button" disabled={submitting} onClick={() => setView("review")} className={BUTTON}>
               {t("attempt.confirmBack")}

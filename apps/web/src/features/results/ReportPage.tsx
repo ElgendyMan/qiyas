@@ -7,6 +7,7 @@ import { applicantApi, resultsApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { formatDateTime } from "../../shared/format.js";
 import { Badge } from "../../shared/ui/Badge.js";
+import { Loading } from "../../shared/ui/Loading.js";
 import { navigate } from "../../shared/useHashRoute.js";
 import { useQuestionLabels } from "../questions/labels.js";
 
@@ -33,7 +34,7 @@ export function ReportPage({ id }: { id: string }) {
   }, [id]);
 
   if (error !== null) return <ErrorBanner error={error} />;
-  if (report === null) return <p className="text-sm text-slate-500">{t("common.loading")}</p>;
+  if (report === null) return <Loading className="py-2" />;
 
   const text = (ar: string | null, en: string | null) => (lang === "ar" ? ar ?? en : en ?? ar);
   const title = text(report.test.title_ar, report.test.title_en) ?? "";

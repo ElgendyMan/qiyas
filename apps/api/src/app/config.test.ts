@@ -1,5 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { readConfig } from "./config.js";
+import { deriveSignedLinkSecret, readConfig } from "./config.js";
+
+/** سر روابط الملفات مشتق لا معار: يختلف عن سر الجلسات، محدد الدخل، ويتبع تدويره. */
+describe("deriveSignedLinkSecret", () => {
+  it("يعيد قيمة مختلفة عن سر الجلسات نفسه", () => {
+    const secret = deriveSignedLinkSecret("a-long-jwt-secret-for-testing-only-0123456789");
+    expect(secret).not.toBe("a-long-jwt-secret-for-testing-only-0123456789");
+    expect(secret).toHaveLength(64);
+  });
+
+  it("محدد الدخل: السر نفسه يعيد الاشتقاق نفسه، ودخل مختلف يعيد قيمة مختلفة", () => {
+    const a = "a-long-jwt-secret-for-testing-only-0123456789";
+    expect(deriveSignedLinkSecret(a)).toBe(deriveSignedLinkSecret(a));
+    expect(deriveSignedLinkSecret(a)).not.toBe(deriveSignedLinkSecret(`${a}-rotated`));
+  });
+
+  it("readConfig يشتقه من سر الجلسات المضبوط", () => {
+    const config = readConfig({ APP_ENV: "development", JWT_SECRET: "a-long-jwt-secret-for-testing-only-0123456789" });
+    expect(config.signedLinkSecret).toBe(deriveSignedLinkSecret("a-long-jwt-secret-for-testing-only-0123456789"));
+  });
+});
 
 /** بوابة إقلاع الإنتاج (المرحلة 1): كل نقص أو ضعف في الإعداد قاتل — الإقلاع يرفض. */
 describe("فحص إقلاع الإنتاج (APP_ENV=production)", () => {

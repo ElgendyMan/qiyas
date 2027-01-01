@@ -2,11 +2,13 @@
  * الاستخدام: DATABASE_URL=... pnpm --filter @qiyas/api cli:monitor
  * اختياري بالإعدادات: MONITOR_BASE_URL (جاهزية الخدمة، الافتراضي http://localhost:8080)،
  * MONITOR_LOG_FILE (سجل الخدمة: أخطاء 5xx وزمن الحفظ)، MONITOR_WORKER_LOG (نبضة العامل)،
- * MONITOR_BACKUP_DIR (نسخة اليوم)، MONITOR_STORAGE_DIR (استهلاك التخزين)، MONITOR_CAPACITY_MB (السعة).
- * المؤشرات التي بلا إعدادها تُقفز بذكر ذلك — فلا تنبيهات كاذبة في بيئات بلا سجلات. */
+ * MONITOR_BACKUP_DIR (نسخة حديثة)، MONITOR_STORAGE_DIR (استهلاك التخزين)، MONITOR_CAPACITY_MB (السعة)،
+ * ALERT_WEBHOOK_URL (قناة التنبيهات)، ALERT_STATE_FILE (حالة منع التكرار)، ALERT_MUTE_HOURS (نافذة الكتم، 6).
+ * المؤشرات التي بلا إعدادها تُقفز بذكر ذلك — فلا تنبيهات كاذبة في بيئات بلا سجلات.
+ * فشل استعلامات القاعدة نفسه تنبيه لا صمت (P1 من تدقيق المراجعة): قاعدة ساقطة تُبلَّغ لا تُقتل السكربت قبل الإبلاغ. */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createPool } from "@qiyas/db";
-import { dirSizeMb, hasBackupOfToday, type LogLine, lastHeartbeatAge, parseLogLine, percentile95, trafficInWindow } from "./monitor-lib.js";
+import { dirSizeMb, hasRecentBackup, type LogLine, lastHeartbeatAge, parseLogLine, percentile95, shouldSendAlert, trafficInWindow } from "./monitor-lib.js";
 
 const env = process.env;
 const BASE_URL = env.MONITOR_BASE_URL ?? "http://localhost:8080";
@@ -20,6 +22,10 @@ const SAVE_P95_LIMIT_MS = 400;
 const WORKER_HEARTBEAT_LIMIT_MS = 10 * 60_000;
 const QUEUE_AGE_LIMIT_MIN = 5;
 const USAGE_ALERT_RATIO = 0.8;
+// (P4 من تدقيق المراجعة) مهلة نداء التنبيه ونافذة كتم التكرار (ساعات): العطل المستمر
+// يُذكَّر كل نافذة لا كل خمس دقائق، وضبطها من ALERT_MUTE_HOURS إن لزم
+const ALERT_TIMEOUT_MS = 10_000;
+const ALERT_MUTE_MS = Number(env.ALERT_MUTE_HOURS ?? 6) * 60 * 60_000;
 
 const alerts: string[] = [];
 const notes: string[] = [];
@@ -57,21 +63,29 @@ else {
   else say(p95 < SAVE_P95_LIMIT_MS, "زمن حفظ الإجابة (المئين 95)", `${p95} مللي من ${traffic.saveTimes.length} حفظًا (الحد ${SAVE_P95_LIMIT_MS} مللي)`);
 }
 
-// 4) طابور البريد: أقدم رسالة منتظرة وأي رسالة فاشلة
+// 4) طابور البريد: أقدم رسالة منتظرة وأي رسالة فاشلة — فشل الاستعلام نفسه تنبيه لا صمت:
+// قاعدة ساقطة كانت تقتل السكربت هنا قبل أي تنبيه (P1 من تدقيق المراجعة) فلا يصل إشعار أبدًا
 const pool = createPool(env.DATABASE_URL ?? "");
-const queue = (
-  await pool.query(
-    `SELECT (SELECT count(*)::int FROM email_log WHERE status = 'queued') AS queued,
+let queue: { queued?: number; failed?: number; oldest_sec?: number } | null = null;
+try {
+  queue = (
+    await pool.query(
+      `SELECT (SELECT count(*)::int FROM email_log WHERE status = 'queued') AS queued,
             (SELECT count(*)::int FROM email_log WHERE status = 'failed') AS failed,
             (SELECT EXTRACT(EPOCH FROM (now() - MIN(created_at))) FROM email_log WHERE status = 'queued') AS oldest_sec`,
-  )
-).rows[0];
-const oldestMinutes = Number(queue.oldest_sec ?? 0) / 60;
-say(
-  Number(queue.queued ?? 0) === 0 || oldestMinutes <= QUEUE_AGE_LIMIT_MIN,
-  "طابور البريد",
-  `${queue.queued} منتظرة (أقدمها ${oldestMinutes.toFixed(1)} دقيقة؛ الحد ${QUEUE_AGE_LIMIT_MIN}) و${queue.failed} فاشلة`,
-);
+    )
+  ).rows[0];
+} catch (error) {
+  say(false, "طابور البريد", `فشل استعلام القاعدة: ${(error as Error).message}`);
+}
+if (queue) {
+  const oldestMinutes = Number(queue.oldest_sec ?? 0) / 60;
+  say(
+    Number(queue.queued ?? 0) === 0 || oldestMinutes <= QUEUE_AGE_LIMIT_MIN,
+    "طابور البريد",
+    `${queue.queued} منتظرة (أقدمها ${oldestMinutes.toFixed(1)} دقيقة؛ الحد ${QUEUE_AGE_LIMIT_MIN}) و${queue.failed} فاشلة`,
+  );
+}
 
 // 5) نبضة العامل الخلفي
 if (!WORKER_LOG) notes.push("بلا سجل عامل (MONITOR_WORKER_LOG) فقُفز مؤشر النبضة");
@@ -80,19 +94,28 @@ else {
   say(age <= WORKER_HEARTBEAT_LIMIT_MS, "العامل الخلفي", age === Number.POSITIVE_INFINITY ? "لا نبضة في السجل" : `أحدث نبضة قبل ${(age / 60_000).toFixed(1)} دقيقة (الحد 10)`);
 }
 
-// 6) نسخة اليوم
+// 6) نسخة حديثة (نافذة 26 ساعة متداولة بهامش فوق دورة النسخ — P2 من تدقيق المراجعة)
 if (!BACKUP_DIR) notes.push("بلا مجلد نسخ (MONITOR_BACKUP_DIR) فقُفز مؤشر النسخ الاحتياطي");
 else {
   const files = existsSync(BACKUP_DIR) ? readdirSync(BACKUP_DIR) : [];
-  say(hasBackupOfToday(files, new Date()), "النسخ الاحتياطي", files.length ? `أحدث ملفات النسخ: ${files.slice(-3).join("، ") || "مجلد فارغ"}` : "المجلد فارغ");
+  say(hasRecentBackup(files, new Date()), "النسخ الاحتياطي", files.length ? `أحدث ملفات النسخ: ${files.slice(-3).join("، ") || "مجلد فارغ"}` : "المجلد فارغ");
 }
 
-// 7) مساحة القاعدة والتخزين مقابل السعة
-const dbSizeMb = Number((await pool.query("SELECT pg_database_size(current_database()) / (1024 * 1024) AS mb")).rows[0].mb);
-const storageMb = STORAGE_DIR ? dirSizeMb(STORAGE_DIR) : 0;
-const usedMb = Math.round((dbSizeMb + storageMb) * 10) / 10;
-say(usedMb <= CAPACITY_MB * USAGE_ALERT_RATIO, "مساحة القاعدة والتخزين", `${usedMb} من ${CAPACITY_MB} ميغابايت (قاعدة ${dbSizeMb}${STORAGE_DIR ? ` + تخزين ${storageMb}` : ""}؛ التنبيه فوق 80%)`);
-await pool.end();
+// 7) مساحة القاعدة والتخزين مقابل السعة — فشل القياس تنبيه لا صمت (P1 نفسه)
+let dbSizeMb = 0;
+let dbMeasured = false;
+try {
+  dbSizeMb = Number((await pool.query("SELECT pg_database_size(current_database()) / (1024 * 1024) AS mb")).rows[0].mb);
+  dbMeasured = true;
+} catch (error) {
+  say(false, "مساحة القاعدة والتخزين", `فشل قياس القاعدة: ${(error as Error).message}`);
+}
+if (dbMeasured) {
+  const storageMb = STORAGE_DIR ? dirSizeMb(STORAGE_DIR) : 0;
+  const usedMb = Math.round((dbSizeMb + storageMb) * 10) / 10;
+  say(usedMb <= CAPACITY_MB * USAGE_ALERT_RATIO, "مساحة القاعدة والتخزين", `${usedMb} من ${CAPACITY_MB} ميغابايت (قاعدة ${dbSizeMb}${STORAGE_DIR ? ` + تخزين ${storageMb}` : ""}؛ التنبيه فوق 80%)`);
+}
+await pool.end().catch(() => {});
 
 for (const note of notes) console.log(`[SKIP] ${note}`);
 if (alerts.length > 0) {
@@ -100,8 +123,18 @@ if (alerts.length > 0) {
   // Slack reads "text", Discord reads "content".
   if (env.ALERT_WEBHOOK_URL) {
     const message = `Qiyas alert: ${alerts.join(" | ")}`;
-    await fetch(env.ALERT_WEBHOOK_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: message, content: message }) })
-      .catch((error: Error) => console.log(`alert webhook failed: ${error.message}`));
+    // منع التكرار (P4): نفس التنبيه داخل نافذة الكتم لا يُرسل — العطل المستمر يُذكَّر كل نافذة
+    if (shouldSendAlert(message, new Date(), env.ALERT_STATE_FILE, ALERT_MUTE_MS)) {
+      // مهلة للنداء (P4): قناة معلّقة لا تُجمّد المراقب إلى الأبد
+      await fetch(env.ALERT_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: message, content: message }),
+        signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
+      }).catch((error: Error) => console.log(`alert webhook failed: ${error.message}`));
+    } else {
+      console.log(`alert webhook skipped: نفس التنبيه أُرسل خلال نافذة الكتم (${Math.round(ALERT_MUTE_MS / 60_000)} دقيقة)`);
+    }
   }
   process.exit(1);
 }

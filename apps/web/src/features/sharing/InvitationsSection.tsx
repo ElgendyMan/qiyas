@@ -18,6 +18,7 @@ import { formatDateTime } from "../../shared/format.js";
 import { Badge } from "../../shared/ui/Badge.js";
 import { Field } from "../../shared/ui/Field.js";
 import { FieldError } from "../../shared/ui/FieldError.js";
+import { Loading } from "../../shared/ui/Loading.js";
 import { Pagination } from "../../shared/ui/Pagination.js";
 import { Select } from "../../shared/ui/Select.js";
 import { useDebouncedValue } from "../../shared/useDebouncedValue.js";
@@ -242,9 +243,9 @@ export function InvitationsSection({ testId, open }: { testId: string; open: boo
               </p>
             </div>
           ) : previewError ? (
-            <ErrorBanner error={previewError} fallbackAr={t("share.previewLoadError")} />
+            <ErrorBanner error={previewError} fallback={t("share.previewLoadError")} />
           ) : (
-            <p className="text-sm text-slate-500">{t("common.loading")}</p>
+            <Loading className="py-2" />
           )}
 
           <ErrorBanner text={banner?.text} />
@@ -324,7 +325,7 @@ export function InvitationsSection({ testId, open }: { testId: string; open: boo
           </>
         )
       ) : (
-        <p className="text-sm text-slate-500">{t("common.loading")}</p>
+        <Loading className="py-2" />
       )}
     </section>
   );

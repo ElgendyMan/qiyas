@@ -11,6 +11,8 @@ import { resultsApi, testApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { formatDateTime } from "../../shared/format.js";
 import { Badge } from "../../shared/ui/Badge.js";
+import { ConfirmDialog } from "../../shared/ui/ConfirmDialog.js";
+import { Loading } from "../../shared/ui/Loading.js";
 import { navigate } from "../../shared/useHashRoute.js";
 import { clockOf, comparisonCsv, countersOf, filterRows, remainingSeconds, type SortDir, type SortKey, sortRows } from "./results-logic.js";
 
@@ -34,6 +36,7 @@ export function ResultsPage({ id, role }: { id: string; role: "owner" | "hr" }) 
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const alive = useRef(true);
 
   const load = useCallback(async () => {
@@ -119,17 +122,18 @@ export function ResultsPage({ id, role }: { id: string; role: "owner" | "hr" }) 
 
   async function deleteTest() {
     if (!test) return;
-    if (!window.confirm(t("results.deleteConfirm", { title: (lang === "ar" ? test.title_ar ?? test.title_en : test.title_en ?? test.title_ar) ?? "" }))) return;
     try {
       await testApi.remove(id);
       navigate("/tests");
     } catch (caught) {
       setError(caught);
+    } finally {
+      setConfirmDelete(false);
     }
   }
 
   if (rows === null && error !== null) return <ErrorBanner error={error} />;
-  if (rows === null) return <p className="text-sm text-slate-500">{t("common.loading")}</p>;
+  if (rows === null) return <Loading className="py-2" />;
 
   const title = lang === "ar" ? test?.title_ar ?? test?.title_en : test?.title_en ?? test?.title_ar;
 
@@ -256,11 +260,20 @@ export function ResultsPage({ id, role }: { id: string; role: "owner" | "hr" }) 
       {role === "owner" && test?.status === "archived" && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
           <p className="text-sm text-red-800">{t("results.deleteZone")}</p>
-          <button type="button" onClick={() => void deleteTest()} className="mt-2 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100">
+          <button type="button" onClick={() => setConfirmDelete(true)} className="mt-2 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100">
             {t("results.deleteTest")}
           </button>
         </div>
       )}
+
+      {confirmDelete ? (
+        <ConfirmDialog
+          body={t("results.deleteConfirm", { title: title ?? "" })}
+          confirmLabel={t("common.delete")}
+          onConfirm={() => void deleteTest()}
+          onClose={() => setConfirmDelete(false)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,3 +1,14 @@
+import { hkdfSync } from "node:crypto";
+
+/**
+ * سر مستقل لتوقيع روابط تحميل الملفات: مشتق من سر الجلسات بـHKDF-SHA256 بمعلومة نطاق خاصة،
+ * فلا يعاد استخدام سر واحد لغرضين (توقيع JWT وتوقيع HMAC لروابط الملفات). تدوير JWT_SECRET
+ * يبطل روابط الملفات القائمة مع الجلسات — عمر الرابط 15 دقيقة فالأثر لحظي.
+ */
+export function deriveSignedLinkSecret(jwtSecret: string): string {
+  return Buffer.from(hkdfSync("sha256", jwtSecret, "", "qiyas:signed-links:v1", 32)).toString("hex");
+}
+
 /** إعداد التطبيق من متغيرات البيئة؛ كل قيمة لها افتراض واحد معروف حتى تعمل نسخة المطور بأقل إعداد. */
 export interface AppConfig {
   /** بيئة التطبيق: development | staging | production — من APP_ENV لا NODE_ENV (ملف Docker يضبط NODE_ENV حتى في وضع المطور). */
@@ -25,6 +36,8 @@ export interface AppConfig {
   smtpEhloName: string;
   /** سر توقيع الجلسات — إلزامي في الإنتاج، وقيمة تطوير معروفة خارجه. */
   jwtSecret: string;
+  /** سر توقيع روابط تحميل الملفات — مشتق من سر الجلسات بـHKDF فلا يُستخدم سر واحد لغرضين. */
+  signedLinkSecret: string;
   /** كوكي الجلسة Secure في الإنتاج فقط (خلف HTTPS). */
   cookieSecure: boolean;
   /** مجلد التخزين المحلي للملفات؛ في الإنتاج مجلد دائم مشترك بين نسخ الخدمة (واجهة S3 غير منفَّذة). */
@@ -87,6 +100,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     smtpFrom: env.SMTP_FROM ?? "قياس <no-reply@qiyas.app>",
     smtpEhloName: env.SMTP_EHLO_NAME ?? "qiyas.local",
     jwtSecret: env.JWT_SECRET ?? "dev-insecure-secret-change-me",
+    signedLinkSecret: deriveSignedLinkSecret(env.JWT_SECRET ?? "dev-insecure-secret-change-me"),
     cookieSecure: isProduction || appEnv === "staging" || env.COOKIE_SECURE === "true",
     storageDir: env.STORAGE_DIR ?? "./storage",
     webBaseUrl: env.WEB_BASE_URL ?? "http://localhost:5173",

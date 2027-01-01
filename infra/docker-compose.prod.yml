@@ -94,24 +94,29 @@ services:
   # HTTPS (automatic certificates). Required: the session cookie is Secure in production.
   caddy:
     image: caddy:2-alpine
-    command: caddy reverse-proxy --from ${DOMAIN:?DOMAIN is required} --to web:80
+    # (P8 من تدقيق المراجعة) Caddyfile بدل reverse-proxy المباشر: به ترويسة HSTS وضغط وإخفاء Server
+    command: caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     ports:
       - "80:80"
       - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN is required}
     volumes:
       - caddy_data:/data
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:
       - web
     restart: unless-stopped
 
-  # Daily database + uploaded files backup into ./backups
+  # Database + uploaded files backup into ./backups every BACKUP_INTERVAL_SEC (default 6h,
+  # was daily: an outage then costs at most 6h of data, not up to 24h)
   backup:
     image: postgres:16
     environment:
       DATABASE_URL: postgres://qiyas:${POSTGRES_PASSWORD}@db:5432/qiyas
       BACKUP_DIR: /backups
       STORAGE_DIR: /app/storage
-    entrypoint: ["sh", "-c", "while true; do sh /backup.sh || echo BACKUP FAILED; sleep 86400; done"]
+    entrypoint: ["sh", "-c", "while true; do sh /backup.sh || echo BACKUP FAILED; sleep ${BACKUP_INTERVAL_SEC:-21600}; done"]
     volumes:
       - ./deploy/backup.sh:/backup.sh:ro
       - ./backups:/backups
@@ -121,6 +126,20 @@ services:
         condition: service_healthy
       api:
         condition: service_healthy
+    restart: unless-stopped
+
+  # Optional offsite copy of ./backups to any rclone remote (S3, B2, SFTP, …).
+  # Backups on the same host as the database die with it — set RCLONE_REMOTE in .env and start
+  # this profile so copies leave the server:  docker compose --profile offsite up -d backup-sync
+  # (configure the remote once with: docker compose run --rm --profile offsite backup-sync rclone config)
+  backup-sync:
+    image: rclone/rclone:latest
+    profiles: ["offsite"]
+    environment:
+      RCLONE_REMOTE: ${RCLONE_REMOTE:-}
+    entrypoint: ["sh", "-c", "if [ -z \"$${RCLONE_REMOTE:-}\" ]; then echo 'backup-sync: RCLONE_REMOTE مطلوب في .env (مثل remote:qiyas-backups)'; exit 1; fi; while true; do rclone sync /backups \"$${RCLONE_REMOTE}\" --min-age 1m || echo SYNC FAILED; sleep 3600; done"]
+    volumes:
+      - ./backups:/backups:ro
     restart: unless-stopped
 
   # Checks readiness, mail queue, storage and today's backup every 5 minutes.
@@ -134,10 +153,13 @@ services:
       MONITOR_BACKUP_DIR: /backups
       MONITOR_STORAGE_DIR: /app/storage
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      # (P4 من تدقيق المراجعة) حالة منع تكرار التنبيه: حجم صغير يبقى بين إعادة التشغيل
+      ALERT_STATE_FILE: /state/alerts.json
     command: sh -c "while true; do sleep 300; pnpm --filter @qiyas/api cli:monitor; done"
     volumes:
       - ./backups:/backups:ro
       - storage:/app/storage:ro
+      - monitor_state:/state
     depends_on:
       api:
         condition: service_healthy
@@ -145,6 +167,7 @@ services:
 
 volumes:
   caddy_data:
+  monitor_state:
   pgdata:
   storage:
   outbox:

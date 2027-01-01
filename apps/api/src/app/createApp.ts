@@ -189,8 +189,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   await app.register(attemptRoutes, { prefix: "/api", webBaseUrl: config.webBaseUrl });
   // المعلم الخامس: النتائج وخط القرار — المقارنة والتقرير وطابور المراجعة والكتم، ثم ملف المتقدم وسيرته، وتحميل الملفات برابط موقّع
   await app.register(resultRoutes, { prefix: "/api" });
-  await app.register(candidateRoutes, { prefix: "/api", storageDir: config.storageDir, signedSecret: config.jwtSecret });
-  await app.register(fileRoutes, { prefix: "/api", storageDir: config.storageDir, signedSecret: config.jwtSecret });
+  await app.register(candidateRoutes, { prefix: "/api", storageDir: config.storageDir, signedSecret: config.signedLinkSecret });
+  await app.register(fileRoutes, { prefix: "/api", storageDir: config.storageDir, signedSecret: config.signedLinkSecret });
 
   return app;
 }

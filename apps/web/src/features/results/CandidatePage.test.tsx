@@ -4,7 +4,7 @@
 import type { CandidateProfile } from "@qiyas/contracts";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import { type ApiCall, alerts, buttonNamed, click, mockApi, render, setValue, stubConfirm, submit, tick } from "../../testing/render.js";
+import { type ApiCall, alerts, buttonNamed, click, mockApi, render, setValue, submit, tick } from "../../testing/render.js";
 import { CandidatePage } from "./CandidatePage.js";
 
 const profile: CandidateProfile = {
@@ -120,7 +120,6 @@ describe("ملف المتقدم وخط القرار", () => {
   });
 
   it("الحذف النهائي بتأكيد، ولمسؤول الموارد لا زر حذف أصلًا", async () => {
-    const confirm = stubConfirm(false);
     let deleted = false;
     mockApi((call) => {
       if (call.method === "DELETE" && call.path === "/candidates/c1") {
@@ -134,12 +133,14 @@ describe("ملف المتقدم وخط القرار", () => {
     });
     const { host } = await render(<CandidatePage id="c1" role="owner" />);
     await click(buttonNamed(host, "حذف المتقدم نهائيًا"));
-    expect(confirm).toHaveBeenCalled();
+    // نافذة التأكيد الموحدة (US-UX): بلا حذف حتى يُؤكَّد داخلها
+    const dialog = host.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog).toBeTruthy();
     expect(deleted).toBe(false);
 
-    confirm.mockReturnValue(true);
-    await click(buttonNamed(host, "حذف المتقدم نهائيًا"));
+    await click(buttonNamed(dialog!, "حذف"));
     expect(deleted).toBe(true);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(window.location.hash).toBe("#/tests");
 
     deleted = false;

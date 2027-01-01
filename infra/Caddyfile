@@ -1,0 +1,13 @@
+# وكيل Caddy للإنتاج (P8 من تدقيق المراجعة): TLS تلقائي من Let's Encrypt مع ترويسة HSTS.
+# DOMAIN يأتي من .env (مطلوب). HSTS تُرسل على استجابات HTTPS فقط، والمتصفح يرفض HTTP للموقع
+# لمدة سنة: لا تُشغَّل على نطاق تجريبي قبل أن يستقر TLS.
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	reverse_proxy web:80
+}

@@ -5,7 +5,7 @@ import type { QuestionShape, QuestionView, TestDetail } from "@qiyas/contracts";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { listPage, questionView, type Row, snapshotOfShape, testDetail } from "../../testing/fixtures.js";
-import { type ApiCall, type ApiReply, alerts, buttonNamed, buttonsNamed, click, errorReply, fieldLabeled, labelled, leave, mockApi, render, setValue, stubConfirm, tick } from "../../testing/render.js";
+import { type ApiCall, type ApiReply, alerts, buttonNamed, buttonsNamed, click, errorReply, fieldLabeled, labelled, leave, mockApi, render, setValue, tick } from "../../testing/render.js";
 import { TestBuilderPage } from "./TestBuilderPage.js";
 
 const ID = "77777777-7777-4777-8777-777777777777";
@@ -270,14 +270,15 @@ describe("باني الاختبار", () => {
     expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.disabled).toBe(true);
     expect(host.textContent).toContain("بدأت المحاولات؛ قواعد الاختبار كلها (العنوان والمدة ونسبة النجاح وعدد المحاولات والخلط) لا تُعدَّل إلا في نسخة جديدة.");
 
-    const confirm = stubConfirm(false);
+    // الأرشفة تتطلب تأكيدًا (US-UX): نافذة موحدة بدل window.confirm — بلا نداء حتى يُؤكَّد داخلها
     await click(buttonNamed(host, "أرشفة"));
-    expect(confirm).toHaveBeenCalledWith("أرشفة «اختبار التجربة»؟ تتوقف كل روابطه ودعواته فورًا وتبقى نتائجه ظاهرة.");
+    const confirmDialog = host.querySelector<HTMLElement>('[role="dialog"]');
+    expect(confirmDialog?.textContent).toContain("أرشفة «اختبار التجربة»؟ تتوقف كل روابطه ودعواته فورًا وتبقى نتائجه ظاهرة.");
     expect(calls.some((call) => call.path === `${PATH}/archive`)).toBe(false);
 
-    confirm.mockReturnValue(true);
-    await click(buttonNamed(host, "أرشفة"));
+    await click(buttonNamed(confirmDialog!, "أرشفة"));
     expect(calls.some((call) => call.path === `${PATH}/archive`)).toBe(true);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(host.textContent).toContain("أُرشف الاختبار؛ توقفت روابطه ودعواته وبقيت نتائجه.");
     expect(host.textContent).toContain("الاختبار مؤرشف: روابطه ودعواته متوقفة ونتائجه محفوظة. أنشئ نسخة جديدة للتعديل.");
     expect(buttonsNamed(host, "أرشفة")).toHaveLength(0);

@@ -7,6 +7,8 @@ import { questionApi } from "../../shared/api.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { detailsOf, errorCode } from "../../shared/errors.js";
 import { Badge } from "../../shared/ui/Badge.js";
+import { ConfirmDialog } from "../../shared/ui/ConfirmDialog.js";
+import { Loading } from "../../shared/ui/Loading.js";
 import { Modal } from "../../shared/ui/Modal.js";
 import { Pagination } from "../../shared/ui/Pagination.js";
 import { useDebouncedValue } from "../../shared/useDebouncedValue.js";
@@ -41,6 +43,8 @@ export function QuestionsPage() {
   const [notice, setNotice] = useState(initial.deleted ? t("browse.deleted") : "");
   const [rejectedTest, setRejectedTest] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** السؤال المنتظر تأكيد حذفه (US-UX): نافذة موحدة بدل window.confirm. */
+  const [confirmRemove, setConfirmRemove] = useState<QuestionView | null>(null);
   const [preview, setPreview] = useState<QuestionView | null>(null);
 
   const params = useMemo(() => listQuery(filters, page), [filters, page]);
@@ -84,8 +88,8 @@ export function QuestionsPage() {
     setNotice("");
     setError(null);
     setRejectedTest(null);
+    setConfirmRemove(null);
     // وسم «مستخدم» (القاعدة 4): الخادم يرفض الحذف برسالته، فهو مصدر الرسالة الواحد
-    if (!question.is_used_in_published && !window.confirm(t("form.deleteConfirm"))) return;
     setBusyId(question.id);
     try {
       await questionApi.remove(question.id);
@@ -198,7 +202,7 @@ export function QuestionsPage() {
                             <button type="button" onClick={() => navigate(`/questions/${question.id}/edit?from=${encodeURIComponent(listUrl(source, params))}`)} className={SECONDARY}>
                               {t("common.edit")}
                             </button>
-                            <button type="button" disabled={busyId !== null} onClick={() => void remove(question)} className={SECONDARY}>
+                            <button type="button" disabled={busyId !== null} onClick={() => (question.is_used_in_published ? void remove(question) : setConfirmRemove(question))} className={SECONDARY}>
                               {t("common.delete")}
                             </button>
                           </>
@@ -212,7 +216,7 @@ export function QuestionsPage() {
           </div>
         )
       ) : (
-        <p className="text-sm text-slate-500">{t("common.loading")}</p>
+        <Loading className="py-2" />
       )}
 
       {data ? <Pagination page={data.page} totalPages={data.total_pages} total={data.total} onPage={setPage} /> : null}
@@ -221,6 +225,16 @@ export function QuestionsPage() {
         <Modal title={t("q.previewTitle")} onClose={() => setPreview(null)}>
           <QuestionPreview question={preview} mode="both" />
         </Modal>
+      ) : null}
+
+      {confirmRemove ? (
+        <ConfirmDialog
+          body={t("form.deleteConfirm")}
+          confirmLabel={t("common.delete")}
+          busy={busyId !== null}
+          onConfirm={() => void remove(confirmRemove)}
+          onClose={() => setConfirmRemove(null)}
+        />
       ) : null}
     </div>
   );

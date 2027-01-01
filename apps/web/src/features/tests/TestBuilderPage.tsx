@@ -6,15 +6,19 @@ import { MAX_TEST_QUESTIONS, TEST_RULES, testPace } from "@qiyas/core/tests";
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { testApi } from "../../shared/api.js";
+import { DirtyGuardDialog } from "../../shared/DirtyGuardDialog.js";
 import { ErrorBanner } from "../../shared/ErrorBanner.js";
 import { bannerFor, errorCode, fieldNotes, issueText } from "../../shared/errors.js";
 import { countLabel } from "../../shared/plural.js";
 import { Badge } from "../../shared/ui/Badge.js";
+import { ConfirmDialog } from "../../shared/ui/ConfirmDialog.js";
 import { Field } from "../../shared/ui/Field.js";
 import { FieldError } from "../../shared/ui/FieldError.js";
+import { Loading } from "../../shared/ui/Loading.js";
 import { Modal } from "../../shared/ui/Modal.js";
 import { NumberField } from "../../shared/ui/NumberField.js";
 import { useDebouncedValue } from "../../shared/useDebouncedValue.js";
+import { useDirtyGuard } from "../../shared/useDirtyGuard.js";
 import { navigate } from "../../shared/useHashRoute.js";
 import { useQuestionLabels } from "../questions/labels.js";
 import { QuestionPreview } from "../questions/QuestionPreview.js";
@@ -76,6 +80,7 @@ export function TestBuilderPage({ id }: { id: string }) {
   const [notice, setNotice] = useState("");
   const [unsavedNote, setUnsavedNote] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const [preview, setPreview] = useState<BuilderRow | null>(null);
   const [previewLang, setPreviewLang] = useState<"ar" | "en">("ar");
   const [showReview, setShowReview] = useState(false);
@@ -296,6 +301,8 @@ export function TestBuilderPage({ id }: { id: string }) {
   const ruleSigNow = rulesSig(rules);
   const rowSigNow = rowsSig(rows);
   const dirty = (can.edit_rules && ruleSigNow !== saved.rules) || (can.edit_structure && rowSigNow !== saved.rows);
+  // حارس التعديلات غير المحفوظة (US-UX): الحفظ تلقائي لكن بين الضربتين قد يقفز المستخدم من الصفحة
+  const guard = useDirtyGuard(dirty);
   const invalid = (can.edit_rules && ruleIssues.length > 0) || (can.edit_structure && rowIssues.length > 0);
   // خطأ القواعد وحده يُشرح بأسماء حقولها؛ وما عداه (درجة سؤال مثلًا) بجملة عامة
   const invalidLabel = can.edit_rules && ruleIssues.length > 0 && !(can.edit_structure && rowIssues.length > 0) ? t("builder.fixRules") : t("builder.save_invalid");
@@ -341,7 +348,6 @@ export function TestBuilderPage({ id }: { id: string }) {
   }
 
   async function archive() {
-    if (!window.confirm(t("tests.confirmArchive", { title }))) return;
     setBusy("archive");
     setActionError(null);
     await settled();
@@ -361,6 +367,7 @@ export function TestBuilderPage({ id }: { id: string }) {
     await settled();
     try {
       const created = await testApi.copy(id);
+      guard.markClean();
       navigate(`/tests/${created.id}`);
     } catch (caught) {
       setActionError(caught);
@@ -377,14 +384,14 @@ export function TestBuilderPage({ id }: { id: string }) {
   if (loadError) {
     return (
       <div className="w-full max-w-3xl space-y-3">
-        <ErrorBanner error={loadError} fallbackAr={t("builder.loadError")} />
+        <ErrorBanner error={loadError} fallback={t("builder.loadError")} />
         <button type="button" onClick={() => navigate("/tests")} className={`${BUTTON} text-sky-700`}>
           {t("builder.back")}
         </button>
       </div>
     );
   }
-  if (!test) return <p className="text-sm text-slate-500">{t("common.loading")}</p>;
+  if (!test) return <Loading className="py-2" />;
 
   const paceLabel = pace.seconds_per_question === null ? "—" : countLabel(t, lang, "second", pace.seconds_per_question);
   const paceLine = t("builder.pace", { label: paceLabel });
@@ -410,7 +417,14 @@ export function TestBuilderPage({ id }: { id: string }) {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => navigate("/tests")} className={BUTTON}>
+        <button
+          type="button"
+          onClick={() => {
+            guard.markClean();
+            navigate("/tests");
+          }}
+          className={BUTTON}
+        >
           {t("builder.back")}
         </button>
         {can.publish ? (
@@ -430,7 +444,7 @@ export function TestBuilderPage({ id }: { id: string }) {
           </>
         ) : null}
         {can.archive ? (
-          <button type="button" disabled={busy !== null} onClick={() => void archive()} className={BUTTON}>
+          <button type="button" disabled={busy !== null} onClick={() => setConfirmArchive(true)} className={BUTTON}>
             {t("tests.archive")}
           </button>
         ) : null}
@@ -667,6 +681,20 @@ export function TestBuilderPage({ id }: { id: string }) {
           </div>
         </Modal>
       ) : null}
+
+      {confirmArchive ? (
+        <ConfirmDialog
+          body={t("tests.confirmArchive", { title })}
+          confirmLabel={t("tests.archive")}
+          busy={busy === "archive"}
+          onConfirm={() => {
+            setConfirmArchive(false);
+            void archive();
+          }}
+          onClose={() => setConfirmArchive(false)}
+        />
+      ) : null}
+      <DirtyGuardDialog guard={guard} />
     </div>
   );
 }

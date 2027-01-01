@@ -4,6 +4,7 @@ import { LoginPage } from "../features/auth/LoginPage.js";
 import { RegisterPage } from "../features/auth/RegisterPage.js";
 import { useI18n } from "../i18n/index.js";
 import { authApi } from "../shared/api.js";
+import { Loading } from "../shared/ui/Loading.js";
 import { matchPath, navigate, useHashRoute } from "../shared/useHashRoute.js";
 
 const AcceptInvitePage = lazy(() => import("../features/auth/AcceptInvitePage.js").then((m) => { return { default: m.AcceptInvitePage }; }));
@@ -38,6 +39,21 @@ const CANDIDATE_PREFIXES = ["/apply/", "/attempt/"];
 const isCandidateRoute = (path: string) => CANDIDATE_PREFIXES.some((prefix) => path.startsWith(prefix));
 const GHOST = "rounded-lg border border-slate-600 px-3 py-1.5 text-sm text-slate-100 hover:bg-slate-800";
 
+/** عنوان كل صفحة في تبويب المتصفح (US-UX): من مفاتيح الترجمة بحسب المسار؛ صفحات المتقدم
+ * تضبط عنوانها نفسها من بياناتها (اسم الاختبار)، وما لم يطابق شيء يبقى اسم التطبيق. */
+function titleKeyOf(path: string): string | null {
+  if (path === "/register") return "register.title";
+  if (path === "/forgot") return "forgot.title";
+  if (path === "/reset") return "reset.title";
+  if (path === "/accept") return "accept.title";
+  if (path === "/questions" || path === "/questions/new" || path.startsWith("/questions/")) return "nav.questions";
+  if (path === "/tests" || path.startsWith("/tests/")) return "nav.tests";
+  if (path === "/reviews") return "nav.reviews";
+  if (path === "/team") return "app.team";
+  if (path === "/settings") return "app.settings";
+  return null;
+}
+
 export function App() {
   const { t, lang, switchTo } = useI18n();
   const route = useHashRoute();
@@ -68,6 +84,13 @@ export function App() {
     if (idle) idle(warmup);
     else setTimeout(warmup, 0);
   }, [warmed]);
+
+  // عنوان التبويب يتبع الصفحة (US-UX): صفحات المتقدم تضبط عنوانها من بياناتها فتتجاوز هذا
+  useEffect(() => {
+    if (isCandidateRoute(route.path)) return;
+    const key = titleKeyOf(route.path);
+    document.title = key ? `${t(key)} · ${t("app.name")}` : t("app.name");
+  }, [route.path, t, me]);
 
   async function logout() {
     try {
@@ -100,7 +123,7 @@ export function App() {
     const attempt = matchPath("/attempt/:token", route.path);
     if (attempt) return <AttemptPage key={route.path} token={attempt.token} />;
 
-    if (me === undefined) return <p className="text-sm text-slate-500">{t("common.loading")}</p>;
+    if (me === undefined) return <Loading className="py-2" />;
     if (me === null) return <LoginPage onLoggedIn={() => { void loadMe().then(() => navigate("/app")); }} />;
 
     // شاشة الانتظار (US-C1): الشركة قيد التفعيل — كل التعديلات محجوبة حتى إشعار التفعيل
@@ -200,7 +223,7 @@ export function App() {
       </header>
 
       <main className="flex flex-1 items-start justify-center px-4 py-6 sm:py-10">
-        <Suspense fallback={<p className="text-sm text-slate-500">{t("common.loading")}</p>}>{body()}</Suspense>
+        <Suspense fallback={<Loading className="py-2" />}>{body()}</Suspense>
       </main>
 
       {candidate ? null : (

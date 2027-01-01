@@ -6,9 +6,9 @@ import type { ApiErrorBody, CandidateProfile, CandidateReport, ComparisonRow, Cv
 import { signFileLink } from "@qiyas/core";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { deriveSignedLinkSecret } from "../../app/config.js";
 import { createApp } from "../../app/createApp.js";
-import { renderEmail } from "../../shared/email-templates.js";
-import { setupCompany, type TestCompany } from "../../testing/company.js";
+import { renderEmail } from "../../shared/email-templates.js";import { setupCompany, type TestCompany } from "../../testing/company.js";
 import { createTest, patchTest, publishTest, saveQuestions } from "../../testing/m2.js";
 import { expectError, mailCount } from "../../testing/m3.js";
 import { seedBank } from "../questions/bank-seed.js";
@@ -366,10 +366,16 @@ describe.skipIf(!url)("النتائج وخط القرار: المقارنة وا
   it("السيرة الذاتية (US-C16): رفع واستبدال، ونوع خاطئ مرفوض، ورابط موقّع يعمل حتى ينتهي بعد 15 دقيقة", async () => {
     const candidateId = await candidateIdOf("c-result@example.com");
     const pdf = Buffer.from("%PDF-1.4 سيرة المتقدم");
-    const docx = Buffer.from("PK-docx");
+    const docx = Buffer.from("PK\x03\x04 سيرة المتقدم بصيغة DOCX");
 
     const wrongType = await app.inject({ method: "POST", url: `/api/candidates/${candidateId}/cv?filename=logo.png`, headers: { ...owner(), "content-type": "image/png" }, payload: pdf });
     expectError(wrongType, 400, "VALIDATION");
+
+    // محتوى لا يطابق الترويسة يُرفض وإن صحّت الصيغة المعلنة: التزوير بالبايتات لا يمر (توقيع الملف الحقيقي)
+    const spoofedPdf = await app.inject({ method: "POST", url: `/api/candidates/${candidateId}/cv?filename=evil.pdf`, headers: { ...owner(), "content-type": "application/pdf" }, payload: Buffer.from("<html>ليس PDF</html>") });
+    expectError(spoofedPdf, 400, "VALIDATION");
+    const spoofedDocx = await app.inject({ method: "POST", url: `/api/candidates/${candidateId}/cv?filename=evil.docx`, headers: { ...owner(), "content-type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }, payload: Buffer.from("نص عادي بلا توقيع ZIP") });
+    expectError(spoofedDocx, 400, "VALIDATION");
 
     const first = await app.inject({ method: "POST", url: `/api/candidates/${candidateId}/cv?filename=سيرة-سيّد.pdf`, headers: { ...owner(), "content-type": "application/pdf" }, payload: pdf });
     expect(first.statusCode, first.body).toBe(201);
@@ -393,7 +399,7 @@ describe.skipIf(!url)("النتائج وخط القرار: المقارنة وا
     expect(downloaded.body).toBe(docx.toString("utf8"));
 
     expectError(await app.inject({ method: "GET", url: `${downloadUrl}x` }), 410, "LINK_EXPIRED");
-    const expired = signFileLink("test-secret", (second.json() as { cv: { id: string } }).cv.id, -60_000);
+    const expired = signFileLink(deriveSignedLinkSecret("test-secret"), (second.json() as { cv: { id: string } }).cv.id, -60_000);
     expectError(await app.inject({ method: "GET", url: `/api/files/${(second.json() as { cv: { id: string } }).cv.id}?exp=${expired.exp}&sig=${expired.sig}` }), 410, "LINK_EXPIRED");
   });
 
