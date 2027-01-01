@@ -49,6 +49,11 @@ import { QuestionPicker } from "./QuestionPicker.js";
 const AUTOSAVE_MS = 600;
 const TYPING_SETTLE_MS = 400;
 const BUTTON = "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";
+/* أزرار صفحة الاختبار: لكل فعل لونه ودلالته، فلا تتشابه الأربعة كما كانت */
+const ACTION_BACK = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50";
+const ACTION_SHARE = "rounded-lg border border-sky-700 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50";
+const ACTION_COPY = "rounded-lg border border-indigo-600 bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-800 hover:bg-indigo-100 disabled:opacity-50";
+const ACTION_ARCHIVE = "rounded-lg border border-red-600 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50";
 const PRIMARY = "rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50";
 const NOTE = "rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800";
 const STATUS_TONE = { draft: "slate", published: "green", archived: "amber" } as const;
@@ -56,6 +61,16 @@ const STATUS_TONE = { draft: "slate", published: "green", archived: "amber" } as
 const TEXT_FIELDS: readonly ("title_ar" | "title_en" | "job_role" | "job_role_en")[] = ["title_ar", "title_en", "job_role", "job_role_en"];
 /** مفاتيح تسميات حقول القواعد (مفاتيح الترجمة لا تتبع أسماء الحقول حرفيًا). */
 const RULE_LABELS: Record<(typeof TEXT_FIELDS)[number], string> = { title_ar: "builder.f_titleAr", title_en: "builder.f_titleEn", job_role: "builder.f_jobRole", job_role_en: "builder.f_jobRoleEn" };
+
+/** نص الزر أثناء عمله: دوّارة صغيرة مكان النص حتى يُرى أن الضغط وقع وأن العمل جارٍ. */
+function BusyLabel({ busy, label, busyLabel }: { busy: boolean; label: string; busyLabel: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {busy ? <span aria-hidden="true" className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" /> : null}
+      {busy ? busyLabel : label}
+    </span>
+  );
+}
 
 type Part = "rules" | "rows";
 type Sigs = Record<Part, string>;
@@ -423,7 +438,7 @@ export function TestBuilderPage({ id }: { id: string }) {
             guard.markClean();
             navigate("/tests");
           }}
-          className={BUTTON}
+          className={ACTION_BACK}
         >
           {t("builder.back")}
         </button>
@@ -435,17 +450,17 @@ export function TestBuilderPage({ id }: { id: string }) {
         {test.status !== "draft" ? (
           <>
             {/* باب الدعوات والروابط يُفتح للاختبار المنشور (US-C9 وUS-C10) */}
-            <button type="button" onClick={() => navigate(`/tests/${id}/share`)} className={BUTTON}>
+            <button type="button" onClick={() => navigate(`/tests/${id}/share`)} className={ACTION_SHARE}>
               {t("share.title")}
             </button>
-            <button type="button" disabled={busy !== null} onClick={() => void copy()} className={BUTTON}>
-              {t("builder.copy")}
+            <button type="button" disabled={busy !== null} aria-busy={busy === "copy"} onClick={() => void copy()} className={ACTION_COPY}>
+              <BusyLabel busy={busy === "copy"} label={t("builder.copy")} busyLabel={t("builder.copyBusy")} />
             </button>
           </>
         ) : null}
         {can.archive ? (
-          <button type="button" disabled={busy !== null} onClick={() => setConfirmArchive(true)} className={BUTTON}>
-            {t("tests.archive")}
+          <button type="button" disabled={busy !== null} aria-busy={busy === "archive"} onClick={() => setConfirmArchive(true)} className={ACTION_ARCHIVE}>
+            <BusyLabel busy={busy === "archive"} label={t("tests.archive")} busyLabel={t("builder.archiveBusy")} />
           </button>
         ) : null}
       </div>

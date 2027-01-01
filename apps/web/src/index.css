@@ -54,6 +54,31 @@
 
 
 @layer base {
+  /* كل ضغطة لها أثر مرئي فورًا: انكماش طفيف وتغميق، فلا يبدو الزر ساكنًا تحت الإصبع */
+  button:not(:disabled) {
+    transition:
+      transform 90ms ease,
+      filter 120ms ease,
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.97);
+    filter: brightness(0.92);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    button:not(:disabled) {
+      transition: none;
+    }
+
+    button:not(:disabled):active {
+      transform: none;
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-sky-600);
     outline-offset: 2px;

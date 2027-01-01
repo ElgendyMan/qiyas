@@ -252,7 +252,9 @@
     "empty": "No questions yet; add some from the bank or from your company questions.",
     "fixRules": "Fix the highlighted rule fields first.",
     "reviewMissing": "{label} lack text in one of the languages; review them before publishing.",
-    "loadError": "The test could not be loaded."
+    "loadError": "The test could not be loaded.",
+    "copyBusy": "Creating the copy…",
+    "archiveBusy": "Archiving…"
   },
   "login": {
     "title": "Sign in",

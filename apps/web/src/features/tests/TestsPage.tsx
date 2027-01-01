@@ -22,6 +22,8 @@ const PAGE_SIZE = 20;
 const STATUSES: readonly TestStatusName[] = ["draft", "published", "archived"];
 const STATUS_TONE = { draft: "slate", published: "green", archived: "amber" } as const;
 const BUTTON = "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-50";
+const DANGER = "rounded-lg border border-red-600 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50";
+const COPY = "rounded-lg border border-indigo-600 bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-800 hover:bg-indigo-100 disabled:opacity-50";
 const PRIMARY = "rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50";
 
 /** عنوان الاختبار بلغة الواجهة أو باللغة الأخرى إن لم يكتب بها. */
@@ -307,12 +309,12 @@ export function TestsPage() {
                             </button>
                           ) : null}
                           {test.status === "published" ? (
-                            <button type="button" disabled={busy !== null} onClick={() => setConfirmArchive(test)} className={BUTTON}>
+                            <button type="button" disabled={busy !== null} onClick={() => setConfirmArchive(test)} className={DANGER}>
                               {t("tests.archive")}
                             </button>
                           ) : null}
                           {test.status !== "draft" ? (
-                            <button type="button" disabled={busy !== null} onClick={() => void act(test, "copy")} className={BUTTON}>
+                            <button type="button" disabled={busy !== null} aria-busy={busy === `copy:${test.id}`} onClick={() => void act(test, "copy")} className={COPY}>
                               {t("tests.copy")}
                             </button>
                           ) : null}
