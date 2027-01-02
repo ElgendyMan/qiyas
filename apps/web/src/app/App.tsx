@@ -155,7 +155,7 @@ export function App() {
     if (route.path === "/settings" && me.role === "owner") return <SettingsPage />;
     return (
       <div className="w-full max-w-2xl space-y-2">
-        <p className="text-2xl font-bold">{t("app.welcome", { name: me.company.name })}</p>
+        <p className="text-2xl font-bold">{t("app.welcome", { name: me.name })}</p>
         <p className="text-sm text-slate-500">
           {me.company.name} — {t("app.tagline")}
         </p>
