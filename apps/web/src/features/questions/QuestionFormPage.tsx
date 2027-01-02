@@ -21,7 +21,7 @@ import { QuestionPreview } from "./QuestionPreview.js";
 import { draftIssues, emptyOption, fromQuestion, MAX_OPTIONS, MIN_OPTIONS, missingTitle, newDraft, previewSnapshot, type QuestionDraft, toPayload, withType } from "./question-form-logic.js";
 
 /** جذور الحقول التي يعرض النموذج أخطاءها عندها (وما عداها يُشرَح في الشريط). */
-const SHOWN = ["speciality", "section", "type", "difficulty", "title_ar", "title_en", "options", "correct_answer"];
+const SHOWN = ["speciality", "section", "type", "difficulty", "title_ar", "title_en", "options", "correct_answer", "language", "model_answer"];
 const TITLE_MAX = 2000;
 const OPTION_MAX = 500;
 const TEXTAREA = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-start text-slate-900 outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200";
@@ -349,7 +349,7 @@ export function QuestionFormPage({ id }: { id: string | null }) {
         {draft.type === "code" ? (
           <div className="space-y-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-800">
             <p>{t("q.codeNote")}</p>
-            <Select label={t("q.codeLanguage")} value={draft.language ?? ""} onChange={(event) => set("language", (event.target.value || null) as QuestionDraft["language"])} onBlur={() => touch("language")}>
+            <Select label={t("q.codeLanguage")} error={first("language")} value={draft.language ?? ""} onChange={(event) => set("language", (event.target.value || null) as QuestionDraft["language"])} onBlur={() => touch("language")}>
               <option value="">{t("common.select")}</option>
               {CODE_LANGUAGES.map((value) => (
                 <option key={value} value={value}>
@@ -359,7 +359,8 @@ export function QuestionFormPage({ id }: { id: string | null }) {
             </Select>
             <label className="block space-y-1">
               <span className="text-sm font-medium text-slate-700">{t("q.modelAnswer")}</span>
-              <textarea dir="auto" rows={6} maxLength={CODE_MAX_ANSWER_CHARS} value={draft.model_answer ?? ""} onChange={(event) => set("model_answer", event.target.value)} className={`${TEXTAREA} font-mono`} />
+              <textarea dir="auto" rows={6} maxLength={CODE_MAX_ANSWER_CHARS} value={draft.model_answer ?? ""} onChange={(event) => set("model_answer", event.target.value)} onBlur={() => touch("model_answer")} className={`${TEXTAREA} font-mono`} />
+              <FieldError message={first("model_answer")} />
             </label>
           </div>
         ) : null}

@@ -6,6 +6,8 @@ import { type ApiCall, alerts, buttonNamed, click, errorReply, fieldLabeled, moc
 import { QuestionFormPage } from "./QuestionFormPage.js";
 
 const CORRECT_REQUIRED = "حدّد إجابة صحيحة واحدة من الاختيارات.";
+const CODE_LANGUAGE_REQUIRED = "اختر لغة سؤال الكود.";
+const MODEL_REQUIRED = "اكتب إجابة نموذجية للمراجع.";
 const TITLE_AR = "نص السؤال بالعربية";
 const optionInputs = (host: HTMLElement) => host.querySelectorAll<HTMLInputElement>('input[aria-label="الاختيار بالعربية"]');
 const removeButtons = (host: HTMLElement) => host.querySelectorAll<HTMLButtonElement>('button[aria-label="حذف الاختيار"]');
@@ -69,6 +71,28 @@ describe("نموذج السؤال الخاص", () => {
     if (pick !== null) await click(host.querySelectorAll<HTMLInputElement>('input[name="correct"]')[pick]);
     await submit(host.querySelector("form"));
     expect(calls.at(-1)?.body).toMatchObject({ type, options: null, correct_answer: answer });
+    expect(errors).toEqual([]);
+  });
+
+  it("سؤال كود: رسالة اللغة والإجابة النموذجية تظهر عند حقليها وتمنع الإرسال", async () => {
+    const calls: ApiCall[] = [];
+    mockApi((call) => {
+      calls.push(call);
+      return { status: 201, body: questionView({ shape: { type: "code" } }) };
+    });
+    const { host, errors } = await render(<QuestionFormPage id={null} />);
+    await setValue(fieldLabeled(host, TITLE_AR), "اكتب دالة تعيد أكبر رقم في مصفوفة");
+    await setValue(fieldLabeled(host, "النوع"), "code");
+    await submit(host.querySelector("form"));
+    expect(alerts(host)).toContain(CODE_LANGUAGE_REQUIRED);
+    expect(alerts(host)).toContain(MODEL_REQUIRED);
+    expect(calls).toHaveLength(0);
+
+    await setValue(fieldLabeled(host, "لغة الكود"), "javascript");
+    await setValue(fieldLabeled(host, "الإجابة النموذجية (للمراجع)"), "return Math.max(...arr);");
+    expect(alerts(host)).toEqual([]);
+    await submit(host.querySelector("form"));
+    expect(calls.at(-1)?.body).toMatchObject({ type: "code", language: "javascript", model_answer: "return Math.max(...arr);" });
     expect(errors).toEqual([]);
   });
 
