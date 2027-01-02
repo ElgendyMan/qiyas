@@ -325,7 +325,8 @@
     "logo": "Logo (PNG up to 1MB)",
     "save": "Save",
     "saved": "Settings saved.",
-    "logoInvalid": "Logo must be PNG, at most 1MB."
+    "logoInvalid": "Logo must be PNG, at most 1MB.",
+    "nameHint": "Shown in the site header, on the candidate's apply page and in invitation emails."
   },
   "share": {
     "title": "Invitations and links",

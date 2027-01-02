@@ -64,7 +64,7 @@ export function SettingsPage() {
     <form className="mx-auto w-full max-w-xl space-y-5 rounded-2xl border border-slate-200 bg-white p-6" onSubmit={save}>
       <h3 className="font-bold">{t("settings.title")}</h3>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t("register.companyName")} name="name" defaultValue={settings.name} required maxLength={120} />
+        <Field label={t("register.companyName")} name="name" defaultValue={settings.name} hint={t("settings.nameHint")} required maxLength={120} />
         <label className="block">
           <span className="mb-1 block text-sm font-medium text-slate-700">{t("settings.locale")}</span>
           <select name="default_locale" defaultValue={settings.default_locale} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">

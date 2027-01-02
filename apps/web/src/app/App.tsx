@@ -155,7 +155,7 @@ export function App() {
     if (route.path === "/settings" && me.role === "owner") return <SettingsPage />;
     return (
       <div className="w-full max-w-2xl space-y-2">
-        <p className="text-2xl font-bold">{t("app.welcome", { name: me.name })}</p>
+        <p className="text-2xl font-bold">{t("app.welcome", { name: me.company.name })}</p>
         <p className="text-sm text-slate-500">
           {me.company.name} — {t("app.tagline")}
         </p>
@@ -186,6 +186,8 @@ export function App() {
             <h1 className="text-2xl font-bold leading-none">{t("app.name")}</h1>
             {/* الشعار اللفظي يُخفى في الشاشات الضيقة فلا يتكسر الصف */}
             <span className="hidden text-sm text-slate-300 sm:inline">{t("app.tagline")}</span>
+            {/* اسم الشركة من الإعدادات: تغييره يظهر هنا وفي التحية فورًا (كانت التحية تعرض اسم المستخدم الموظف لا اسم الشركة) */}
+            {me && !candidate ? <span className="hidden text-xs text-slate-400 md:inline">· {me.company.name}</span> : null}
           </div>
           {me && !candidate ? (
             // على الشاشات الضيقة صف واحد يُمرَّر أفقيًا بدل أن يتكسر
