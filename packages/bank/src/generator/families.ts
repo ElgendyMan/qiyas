@@ -433,22 +433,23 @@ export function setOverlap(r: () => number, n: RoleNouns): GenItem {
   );
 }
 
-export function deductionTF(r: () => number, n: RoleNouns): GenItem {
-  // نصفها قياس صحيح (modus ponens → صحيح) ونصفها عكس قياس خاطئ (→ خطأ)
+export function deductionTF(r: () => number, _n: RoleNouns): GenItem {
+  // نصفها قياس صحيح (modus ponens → صحيح) ونصفها عكس قياس خاطئ (→ خطأ)؛ صياغة محايدة «بند/بنود»
+  // بصيغتين لكل صفة (جمع للمجموعة، مفرد لهذا البند) حتى تسلم العربية والإنجليزية
   const valid = r() < 0.5;
   const group = pick(r, [
-    [`${n.items[0]} العاجلة`, `urgent ${n.items[1]}`],
-    [`${n.items[0]} المغلقة`, `closed ${n.items[1]}`],
-    [`${n.items[0]} المراجعة`, `reviewed ${n.items[1]}`],
+    { ar: "البنود العاجلة", en: "urgent items" },
+    { ar: "البنود المغلقة", en: "closed items" },
+    { ar: "البنود المراجعة", en: "reviewed items" },
   ]);
-  const predicate = pick(r, [
-    ["مسجلة في السجل", "logged in the record"],
-    ["تستغرق وقتًا للمراجعة", "take time to review"],
-    ["تحتاج متابعة", "need follow-up"],
+  const p = pick(r, [
+    { arPlural: "مسجلة في السجل", arSingular: "مسجل في السجل", enPlural: "are logged in the record", enSingular: "is logged in the record" },
+    { arPlural: "تحتاج وقتًا للمراجعة", arSingular: "يحتاج وقتًا للمراجعة", enPlural: "take time to review", enSingular: "takes time to review" },
+    { arPlural: "تحتاج متابعة", arSingular: "يحتاج متابعة", enPlural: "need follow-up", enSingular: "needs follow-up" },
   ]);
   const title: Pair = valid
-    ? [`كل ${group[0]} ${predicate[0]}، وهذا ${n.single[0]} ${group[0]}. هل يصح أن هذا ${n.single[0]} ${predicate[0]}؟`, `Every ${group[1]} item ${predicate[1]}, and this ${n.single[1]} is ${group[1]}. Does it follow that this ${n.single[1]} ${predicate[1]}?`]
-    : [`كل ${group[0]} ${predicate[0]}، وهذا ${n.single[0]} ${predicate[0]}. هل يصح أن هذا ${n.single[0]} ${group[0]}؟`, `Every ${group[1]} item ${predicate[1]}, and this ${n.single[1]} ${predicate[1]}. Does it follow that this ${n.single[1]} is ${group[1]}?`];
+    ? [`كل ${group.ar} ${p.arPlural}، وهذا البند من ${group.ar}. هل يصح أن هذا البند ${p.arSingular}؟`, `All ${group.en} ${p.enPlural}, and this item is one of the ${group.en}. Does it follow that this item ${p.enSingular}?`]
+    : [`كل ${group.ar} ${p.arPlural}، وهذا البند ${p.arSingular}. هل يصح أن هذا البند من ${group.ar}؟`, `All ${group.en} ${p.enPlural}, and this item ${p.enSingular}. Does it follow that this item is one of the ${group.en}?`];
   return {
     kind: "tf",
     section: "logical",
@@ -457,8 +458,8 @@ export function deductionTF(r: () => number, n: RoleNouns): GenItem {
     title,
     answer: valid,
     why: valid
-      ? [`قياس صحيح: ينتمي للمجموعة وكل أفرادها ${predicate[0]}`, "Valid syllogism: it belongs to the group and every member satisfies the predicate"]
-      : [`عكس القياس غير صحيح: قد ${predicate[0]} لأسباب أخرى دون الانتماء للمجموعة`, "The converse is invalid: it may satisfy the predicate for other reasons without belonging to the group"],
+      ? ["قياس صحيح: البند ينتمي للمجموعة وكل أفرادها يحققون الصفة", "Valid syllogism: the item belongs to the group and every member satisfies the predicate"]
+      : ["عكس القياس غير صحيح: قد يحقق البند الصفة لأسباب أخرى دون الانتماء للمجموعة", "The converse is invalid: the item may satisfy the predicate for other reasons without belonging to the group"],
   };
 }
 
