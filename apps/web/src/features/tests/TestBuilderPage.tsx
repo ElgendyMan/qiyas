@@ -57,6 +57,8 @@ const ACTION_ARCHIVE = "rounded-lg border border-red-600 bg-red-50 px-3 py-1.5 t
 const PRIMARY = "rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50";
 const NOTE = "rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800";
 const STATUS_TONE = { draft: "slate", published: "green", archived: "amber" } as const;
+/** القيم الافتراضية لأي اختبار جديد — تُعرض بوسم «افتراضي» ما لم يغيّرها المستخدم. */
+const DEFAULT_RULES = defaultRules("", "");
 /** الحقول النصية للقواعد (الخلط منطقي وليس نصًا، فيُعرض وحده). */
 const TEXT_FIELDS: readonly ("title_ar" | "title_en" | "job_role" | "job_role_en")[] = ["title_ar", "title_en", "job_role", "job_role_en"];
 /** مفاتيح تسميات حقول القواعد (مفاتيح الترجمة لا تتبع أسماء الحقول حرفيًا). */
@@ -484,6 +486,7 @@ export function TestBuilderPage({ id }: { id: string }) {
             <Field
               key={field}
               label={t(RULE_LABELS[field])}
+              hint={field.startsWith("title") ? t("builder.hintTitle") : t("builder.hintJobRole") + (field.endsWith("En") ? " " + t("builder.hintOptional") : "")}
               value={rules[field]}
               maxLength={field.startsWith("title") ? 200 : 120}
               dir="auto"
@@ -495,6 +498,7 @@ export function TestBuilderPage({ id }: { id: string }) {
           ))}
           <NumberField
             label={t("builder.f_duration")}
+            hint={rules.duration_min === DEFAULT_RULES.duration_min ? t("builder.defaultTag") : undefined}
             value={rules.duration_min}
             min={TEST_RULES.duration_min.min}
             max={TEST_RULES.duration_min.max}
@@ -506,6 +510,7 @@ export function TestBuilderPage({ id }: { id: string }) {
           />
           <NumberField
             label={t("builder.f_pass")}
+            hint={rules.pass_threshold_pct === DEFAULT_RULES.pass_threshold_pct ? t("builder.defaultTag") : undefined}
             value={rules.pass_threshold_pct}
             min={TEST_RULES.pass_threshold_pct.min}
             max={TEST_RULES.pass_threshold_pct.max}
@@ -550,7 +555,18 @@ export function TestBuilderPage({ id }: { id: string }) {
             {t("builder.counter", { count: rows.length, max: MAX_TEST_QUESTIONS })} — {t("builder.total", { label: countLabel(t, lang, "point", total) })}
           </p>
         </div>
-        {!can.edit_structure ? <p className={NOTE}>{t("builder.frozen")}</p> : null}
+        {!can.edit_structure ? (
+          <div className={`${NOTE} flex flex-wrap items-center gap-3`}>
+            <span className="flex-1">
+              {t("builder.frozen")} {t("builder.frozenHint")}
+            </span>
+            {test.status !== "draft" ? (
+              <button type="button" disabled={busy !== null} onClick={() => void copy()} className={ACTION_COPY}>
+                <BusyLabel busy={busy === "copy"} label={t("builder.frozenCta")} busyLabel={t("builder.copyBusy")} />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {can.edit_structure ? (
           <button type="button" disabled={rows.length >= MAX_TEST_QUESTIONS || busy !== null} onClick={() => setShowPicker(true)} className={BUTTON}>
             {t("builder.add")}

@@ -5,30 +5,57 @@
 @theme {
   --font-sans: "IBM Plex Sans Arabic", "Segoe UI", "Noto Sans Arabic", Arial, sans-serif;
 
-  --color-slate-50: #f3f6f5;
-  --color-slate-100: #e7eeec;
-  --color-slate-200: #d6e0de;
-  --color-slate-300: #b9c9c6;
-  --color-slate-400: #586d71; /* نص ثانوي: تباين ≥ 4.5 على الأبيض */
-  --color-slate-500: #52696e;
-  --color-slate-600: #405459;
-  --color-slate-700: #2c4045;
-  --color-slate-800: #1b3035;
-  --color-slate-900: #10242a;
+  /* لوحة «قياس»: ورق دافئ وحبر بترولي، والأصفر لعلامة الموضع الحالي فقط.
+   * نعيد تعريف سلالم Tailwind نفسها فتنتقل كل الصفحات معًا دون تعديل أصنافها. */
+  --color-slate-50: #faf9f6; /* ورق الصفحة */
+  --color-slate-100: #f3f1ea; /* ورق أغمق قليلًا: رؤوس الجداول والتبويبات */
+  --color-slate-200: #e4e0d6; /* الخطوط والفواصل */
+  --color-slate-300: #cfc9bb; /* حدود الحقول */
+  --color-slate-400: #6d7a77; /* نص ثانوي على الورق: تباين ≥ 4.5 */
+  --color-slate-500: #61716e;
+  --color-slate-600: #4a5a58;
+  --color-slate-700: #33443f;
+  --color-slate-800: #1f2f2c;
+  --color-slate-900: #16262a; /* الحبر */
 
-  --color-sky-50: #e6f4f1;
-  --color-sky-100: #cceae4;
-  --color-sky-200: #a3d8cf;
-  --color-sky-300: #6cbdb1;
-  --color-sky-600: #0f7c73;
-  --color-sky-700: #0b655f;
-  --color-sky-800: #08504c;
+  --color-sky-50: #e9f2f0;
+  --color-sky-100: #d3e6e2;
+  --color-sky-200: #a9cfc8;
+  --color-sky-300: #74b1a7;
+  --color-sky-600: #1c6a63;
+  --color-sky-700: #14524e; /* الفعل الأساسي */
+  --color-sky-800: #0f3f3c;
 
-  --color-tape: #f5b800;
+  /* ألوان دلالية: لا أحمر صارخ ولا أخضر فسفوري */
+  --color-green-50: #e6f2ec;
+  --color-green-100: #cfe6da;
+  --color-green-700: #2f7d57;
+  --color-green-800: #245f43;
 
-  --radius-lg: 0.375rem;
-  --radius-xl: 0.5rem;
+  --color-amber-50: #fbf0dc;
+  --color-amber-100: #f6e2bd;
+  --color-amber-700: #a9690c;
+  --color-amber-800: #7a4c07;
+
+  --color-red-50: #f9e8e5;
+  --color-red-100: #f2d3cd;
+  --color-red-400: #c98b81;
+  --color-red-500: #b8604f;
+  --color-red-700: #a83a2f;
+  --color-red-800: #8b2c22;
+
+  --color-indigo-50: #ecebf6;
+  --color-indigo-100: #dddbf0;
+  --color-indigo-600: #5b5b9b;
+  --color-indigo-800: #474782;
+
+  --color-tape: #d99b1f; /* شريط القياس: الموضع الحالي فقط */
+
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
   --radius-2xl: 0.75rem;
+
+  --shadow-card: 0 1px 2px rgba(22, 38, 42, 0.04), 0 8px 24px -18px rgba(22, 38, 42, 0.35);
 }
 
 /* العربية أولًا: خط النظام العربي، والاتجاه يُدار من i18n على عنصر html */
@@ -54,6 +81,16 @@
 
 
 @layer base {
+  body {
+    background: var(--color-slate-50);
+    line-height: 1.75;
+  }
+
+  /* البطاقات: ظل خفيف بدل الحدود السميكة */
+  .rounded-2xl.border {
+    box-shadow: var(--shadow-card);
+  }
+
   /* كل ضغطة لها أثر مرئي فورًا: انكماش طفيف وتغميق، فلا يبدو الزر ساكنًا تحت الإصبع */
   button:not(:disabled) {
     transition:

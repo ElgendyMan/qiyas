@@ -290,7 +290,11 @@ export function TestsPage() {
                   {data.items.map((test) => (
                     <tr key={test.id} className="border-t border-slate-100 align-top">
                       <td className="p-3 font-medium text-slate-900">{testTitle(test, lang, t("tests.untitled"))}</td>
-                      <td className="p-3 text-slate-600">{lang === "ar" ? test.job_role ?? test.job_role_en ?? "—" : test.job_role_en ?? test.job_role ?? "—"}</td>
+                      <td className="p-3 text-slate-600">
+                        {(lang === "ar" ? test.job_role ?? test.job_role_en : test.job_role_en ?? test.job_role) ?? (
+                          <span className="text-slate-400">{t("tests.roleMissing")}</span>
+                        )}
+                      </td>
                       <td className="p-3">{countLabel(t, lang, "question", test.question_count)}</td>
                       <td className="p-3">{countLabel(t, lang, "point", test.total_points)}</td>
                       <td className="p-3">{countLabel(t, lang, "minute", test.duration_min)}</td>

@@ -51,7 +51,7 @@ describe("صفحة القوالب وقائمة الاختبارات", () => {
     expect(calls.filter((call) => call.method === "POST")).toHaveLength(0);
     expect(alerts(dialog!)).toEqual(["اكتب عنوانًا بالعربية أو بالإنجليزية (أو باللغتين).", "اكتب عنوانًا بالعربية أو بالإنجليزية (أو باللغتين)."]);
 
-    await setValue(fieldLabeled(dialog!, "العنوان بالعربية"), "اختبار المطوّرين");
+    await setValue(fieldLabeled(dialog!, "اسم الاختبار (بالعربية)"), "اختبار المطوّرين");
     await submit(dialog!.querySelector("form"));
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ title_ar: "اختبار المطوّرين", title_en: null });
     expect(window.location.hash).toBe("#/tests/44444444-4444-4444-8444-444444444444");

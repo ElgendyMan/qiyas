@@ -266,7 +266,7 @@ describe("باني الاختبار", () => {
 
     const duration = fieldLabeled(host, DURATION) as HTMLInputElement;
     expect(duration.disabled).toBe(true);
-    expect((fieldLabeled(host, "العنوان بالعربية") as HTMLInputElement).disabled).toBe(true);
+    expect((fieldLabeled(host, "اسم الاختبار (بالعربية)") as HTMLInputElement).disabled).toBe(true);
     expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.disabled).toBe(true);
     expect(host.textContent).toContain("بدأت المحاولات؛ قواعد الاختبار كلها (العنوان والمدة ونسبة النجاح وعدد المحاولات والخلط) لا تُعدَّل إلا في نسخة جديدة.");
 
