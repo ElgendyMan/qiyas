@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 import { BANK_QUESTIONS } from "@qiyas/bank";
 import type { CreatedLink, InvitationListResponse, LinkSummary, QuestionListResponse, QuestionView, StartAttemptResponse, TestDetail, TestListResponse } from "@qiyas/contracts";
+import { JOB_TEMPLATE_IDS } from "@qiyas/contracts";
 import { hashToken } from "@qiyas/core";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -260,7 +261,7 @@ describe.skipIf(!url)("مجموعة اختبار العزل عبر المستأ�
       const templatesA = (await app.inject({ method: "GET", url: "/api/job-templates", headers: jarA.header() })).json();
       const templatesB = (await app.inject({ method: "GET", url: "/api/job-templates", headers: jarB.header() })).json();
       expect(templatesA).toEqual(templatesB);
-      expect(templatesA.map((template: { id: string }) => template.id)).toEqual(["frontend", "support", "sales"]);
+      expect(templatesA.map((template: { id: string }) => template.id)).toEqual([...JOB_TEMPLATE_IDS]);
     });
 
     it("بدون جلسة 401 على كل مسارات المعلم الثاني", async () => {

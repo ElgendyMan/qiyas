@@ -1,6 +1,6 @@
 /** منطق نموذج السؤال الخاص (US-C4): من حالة النموذج إلى الشكل المُرسل، وتحقق قبل الحفظ بالدالة المشتركة نفسها التي يستخدمها الخادم. */
 
-import type { FieldIssue, QuestionOption, QuestionSectionName, QuestionShape, QuestionSnapshot, QuestionType, QuestionView, SpecialityName } from "@qiyas/contracts";
+import type { CodeLanguage, FieldIssue, QuestionOption, QuestionSectionName, QuestionShape, QuestionSnapshot, QuestionType, QuestionView, SpecialityName } from "@qiyas/contracts";
 import { CHOICE_TYPES, MAX_DIFFICULTY, MAX_OPTIONS, MIN_OPTIONS, missingField, normalizeQuestion, snapshotOf, validateQuestionShape } from "@qiyas/core/questions";
 
 export interface OptionDraft {
@@ -20,6 +20,9 @@ export interface QuestionDraft {
   options: OptionDraft[];
   /** معرّف الاختيار الصحيح (اختيار/سيناريو)، أو true/false (صح/خطأ)، أو null. */
   correct: string | boolean | null;
+  /** سؤال الكود (خطة التنفيذ 3.7): لغة المحرر والإجابة النموذجية للمراجع. */
+  language?: CodeLanguage | null;
+  model_answer?: string;
 }
 
 const LETTERS = ["a", "b", "c", "d", "e", "f", "g", "h"];
@@ -58,6 +61,7 @@ export function toPayload(draft: QuestionDraft): QuestionShape {
     title_en: clean(draft.title_en),
     options: choice ? draft.options.map((option) => ({ id: option.id, text_ar: clean(option.text_ar), text_en: clean(option.text_en) })) : null,
     correct_answer: choice ? (typeof draft.correct === "string" ? draft.correct : null) : draft.type === "true_false" ? (typeof draft.correct === "boolean" ? draft.correct : null) : null,
+    ...(draft.type === "code" ? { language: draft.language ?? null, model_answer: clean(draft.model_answer ?? "") } : {}),
   };
 }
 
@@ -88,6 +92,8 @@ export function fromQuestion(view: QuestionView): QuestionDraft {
     title_en: view.title_en ?? "",
     options: view.options?.map((option) => ({ id: option.id, text_ar: option.text_ar ?? "", text_en: option.text_en ?? "" })) ?? [],
     correct: view.correct_answer ?? null,
+    language: view.language ?? null,
+    model_answer: view.model_answer ?? "",
   };
 }
 

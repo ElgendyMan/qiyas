@@ -509,14 +509,20 @@ export function AttemptPage({ token }: { token: string }) {
             </div>
             {isEssay(question) ? (
               <>
+                {/* سؤال الكود (خطة التنفيذ 3.7): محرر نصي بخط ثابت واتجاه يسار ووسم اللغة — بلا تنفيذ */}
+                {question.type === "code" ? (
+                  <p className="text-xs font-medium text-slate-600">
+                    {t("attempt.codeLanguage")}: <span dir="ltr" className="font-mono">{question.language ?? "text"}</span>
+                  </p>
+                ) : null}
                 <textarea
                   value={essayText}
                   onChange={(event) => changeAnswer(question, { answer_text: event.target.value })}
                   maxLength={essayMax}
-                  dir="auto"
+                  dir={question.type === "code" ? "ltr" : "auto"}
                   aria-labelledby={`q-title-${question.id}`}
-                  placeholder={t("attempt.essayPlaceholder")}
-                  className="min-h-40 w-full rounded-xl border border-slate-300 p-3 text-base text-slate-900"
+                  placeholder={t(question.type === "code" ? "attempt.codePlaceholder" : "attempt.essayPlaceholder")}
+                  className={`min-h-40 w-full rounded-xl border border-slate-300 p-3 text-base text-slate-900${question.type === "code" ? " font-mono" : ""}`}
                 />
                 {essayMax !== undefined ? (
                   <p className="text-xs text-slate-500">{t("attempt.charsLeft", { count: charsLeft(essayMax, essayText), max: essayMax })}</p>

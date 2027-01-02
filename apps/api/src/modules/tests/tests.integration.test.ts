@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { BANK_BY_KEY, BANK_QUESTIONS, JOB_TEMPLATES, jobTemplateSummaries } from "@qiyas/bank";
 import type { FieldErrorsDetails, JobTemplateSummary, QuestionSnapshot, QuestionView, TestDetail, TestListResponse, TestQuestionRef } from "@qiyas/contracts";
+import { JOB_TEMPLATE_IDS } from "@qiyas/contracts";
 import { sectionCounts, snapshotOf } from "@qiyas/core";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -176,17 +177,17 @@ describe.skipIf(!url)("الاختبارات: من قالب ويدويًا، ال
       const res = await app.inject({ method: "GET", url: "/api/job-templates", headers: headers() });
       expect(res.statusCode, res.body).toBe(200);
       const templates = res.json() as JobTemplateSummary[];
-      expect(templates.map((template) => template.id)).toEqual(["frontend", "support", "sales"]);
+      expect(templates.map((template) => template.id)).toEqual([...JOB_TEMPLATE_IDS]);
       expect(templates).toEqual(jobTemplateSummaries());
       for (const template of templates) {
         expect(template).toMatchObject({ duration_min: 35, attempts_allowed: 1, pass_threshold_pct: 60, shuffle: true, question_count: 20, total_points: 30 });
-        // التوزيع نفسه في التخصصات الثلاثة: منطق 4، لغة 3، تقني 8، سلوكي 5
-        expect(template.sections).toEqual([
-          { section: "logical", count: 4 },
-          { section: "language", count: 3 },
-          { section: "technical", count: 8 },
-          { section: "behavioral", count: 5 },
-        ]);
+        // التوزيع نفسه في القوالب الثلاثة الأصلية: منطق 4، لغة 3، تقني 8، سلوكي 5؛ وقوالب حزم المرحلة 0: 2 لكل قسم و14 تقنيًا
+        const pack = (["it_support", "network", "soc"] as const).includes(template.speciality as never);
+        expect(template.sections).toEqual(
+          pack
+            ? [{ section: "logical", count: 2 }, { section: "language", count: 2 }, { section: "technical", count: 14 }, { section: "behavioral", count: 2 }]
+            : [{ section: "logical", count: 4 }, { section: "language", count: 3 }, { section: "technical", count: 8 }, { section: "behavioral", count: 5 }],
+        );
         for (const field of ["title_ar", "title_en", "job_role_ar", "job_role_en", "description_ar", "description_en"] as const) {
           expect(template[field].trim().length, `${template.id}.${field}`).toBeGreaterThan(0);
         }

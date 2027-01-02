@@ -4,10 +4,14 @@
  * لا يعتمد على node: حتى يُستورد في المتصفح مباشرة.
  */
 import {
+  CODE_LANGUAGES,
+  type CodeLanguage,
   type FieldIssue,
   QUESTION_SECTIONS,
   QUESTION_TYPES,
   type QuestionOption,
+  type QuestionRationale,
+  type QuestionRubricItem,
   type QuestionSectionName,
   type QuestionShape,
   type QuestionSnapshot,
@@ -20,6 +24,8 @@ import {
 export const TITLE_MAX_CHARS = 2000;
 export const OPTION_TEXT_MAX_CHARS = 500;
 export const ESSAY_MAX_ANSWER_CHARS = 500;
+/** سؤال الكود نص أطول من المقال (خطة التنفيذ 3.7): 5000 حرفًا تكفي سكربتًا قصيرًا أو أمرًا مركّبًا. */
+export const CODE_MAX_ANSWER_CHARS = 5000;
 export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 5;
 export const OPTION_ID_PATTERN = /^[a-z0-9_-]{1,12}$/;
@@ -105,6 +111,11 @@ export function validateQuestionShape(input: Record<string, unknown>): FieldIssu
     if (typeof input.correct_answer !== "boolean") {
       issues.push(issue("correct_answer", "اختر صوابًا أو خطأً.", "Choose true or false."));
     }
+  } else if (type === "code") {
+    // (خطة التنفيذ 3.7) سؤال الكود: نص بلا اختيارات ولا تنفيذ؛ اللغة والإجابة النموذجية إلزاميتان عند الإنشاء
+    // (المراجع يصحح بها)، والمعايير rubric تفرضها سلامة حزم البنك وسيفرضها النشر لاحقًا
+    if (!enumValue(input.language, CODE_LANGUAGES)) issues.push(issue("language", "اختر لغة سؤال الكود.", "Choose the code question language."));
+    if (!trimmed(input.model_answer)) issues.push(issue("model_answer", "اكتب إجابة نموذجية للمراجع.", "Write a model answer for the reviewer."));
   }
   // short_essay: لا إجابة صحيحة ولا اختيارات — الدرجة تُمنح بالتصحيح اليدوي
   return issues;
@@ -126,6 +137,12 @@ export function normalizeQuestion(input: Record<string, unknown>): QuestionShape
       : null,
     correct_answer: choice ? String(input.correct_answer) : type === "true_false" ? Boolean(input.correct_answer) : null,
     difficulty: Number(input.difficulty),
+    // (خطة التنفيذ 7.1) حقول الشرح والموضوع والإجابة النموذجية والمعايير واللغة — اختيارية للأسئلة القديمة
+    topic: trimmed(input.topic),
+    rationale: input.rationale && typeof input.rationale === "object" ? (input.rationale as QuestionRationale) : null,
+    model_answer: trimmed(input.model_answer),
+    rubric: Array.isArray(input.rubric) && input.rubric.length > 0 ? (input.rubric as QuestionRubricItem[]) : null,
+    language: type === "code" ? ((input.language as CodeLanguage) ?? null) : null,
   };
 }
 
@@ -146,7 +163,12 @@ export function snapshotOf(shape: QuestionShape): QuestionSnapshot {
     options: shape.options,
     correct_answer: shape.correct_answer,
     difficulty: shape.difficulty,
-    max_answer_chars: shape.type === "short_essay" ? ESSAY_MAX_ANSWER_CHARS : null,
+    max_answer_chars: shape.type === "short_essay" ? ESSAY_MAX_ANSWER_CHARS : shape.type === "code" ? CODE_MAX_ANSWER_CHARS : null,
+    topic: shape.topic ?? null,
+    rationale: shape.rationale ?? null,
+    model_answer: shape.model_answer ?? null,
+    rubric: shape.rubric ?? null,
+    language: shape.language ?? null,
   };
 }
 
@@ -166,6 +188,11 @@ export function questionView(row: Record<string, unknown>, source: "bank" | "com
     correct_answer: snapshot.correct_answer,
     difficulty: snapshot.difficulty,
     max_answer_chars: snapshot.max_answer_chars,
+    topic: snapshot.topic ?? null,
+    rationale: snapshot.rationale ?? null,
+    model_answer: snapshot.model_answer ?? null,
+    rubric: snapshot.rubric ?? null,
+    language: snapshot.language ?? null,
     missing_field: missingField(snapshot),
     ...(used === undefined ? {} : { is_used_in_published: Boolean(used) }),
   };

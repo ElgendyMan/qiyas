@@ -77,7 +77,7 @@ export async function listQuestions(pool: Pool, args: ListArgs): Promise<Questio
   const total = count.rows[0]?.total ?? 0;
 
   const rows = await pool.query<QueryResultRow>(
-    `SELECT q.id, q.speciality, q.section, q.type, q.title_ar, q.title_en, q.options, q.correct_answer, q.difficulty${extra}
+    `SELECT q.id, q.speciality, q.section, q.type, q.title_ar, q.title_en, q.options, q.correct_answer, q.difficulty, q.topic, q.rationale, q.model_answer, q.rubric, q.language${extra}
        FROM ${table} q
       WHERE ${scope} AND ${where}
       ORDER BY ${order}
@@ -102,7 +102,7 @@ export interface Actor {
 async function findCompanyQuestion(db: Pool | PoolClient, companyId: string, id: string, lock = false) {
   if (!isUuid(id)) throw new DomainError(ERROR_CODES.NOT_FOUND);
   const found = await db.query(
-    `SELECT q.id, q.speciality, q.section, q.type, q.title_ar, q.title_en, q.options, q.correct_answer, q.difficulty, ${USED_IN_PUBLISHED}
+    `SELECT q.id, q.speciality, q.section, q.type, q.title_ar, q.title_en, q.options, q.correct_answer, q.difficulty, q.topic, q.rationale, q.model_answer, q.rubric, q.language, ${USED_IN_PUBLISHED}
        FROM company_questions q
       WHERE q.company_id = $1 AND q.id = $2${lock ? " FOR UPDATE" : ""}`,
     [companyId, id],
@@ -121,9 +121,10 @@ export async function createCompanyQuestion(pool: Pool, actor: Actor, body: Reco
   if (issues.length > 0) throw fieldError(issues);
   const shape = normalizeQuestion(body);
   const inserted = await pool.query(
-    `INSERT INTO company_questions (company_id, speciality, section, type, title_ar, title_en, options, correct_answer, difficulty, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10)
-     RETURNING id, speciality, section, type, title_ar, title_en, options, correct_answer, difficulty`,
+    `INSERT INTO company_questions (company_id, speciality, section, type, title_ar, title_en, options, correct_answer, difficulty, created_by,
+                                    topic, rationale, model_answer, rubric, language)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10, $11, $12::jsonb, $13, $14::jsonb, $15)
+     RETURNING id, speciality, section, type, title_ar, title_en, options, correct_answer, difficulty, topic, rationale, model_answer, rubric, language`,
     [
       actor.companyId,
       shape.speciality,
@@ -135,6 +136,11 @@ export async function createCompanyQuestion(pool: Pool, actor: Actor, body: Reco
       shape.correct_answer === null ? null : JSON.stringify(shape.correct_answer),
       shape.difficulty,
       actor.actorId,
+      shape.topic ?? null,
+      shape.rationale ? JSON.stringify(shape.rationale) : null,
+      shape.model_answer ?? null,
+      shape.rubric ? JSON.stringify(shape.rubric) : null,
+      shape.language ?? null,
     ],
   );
   await audit(pool, {
@@ -159,9 +165,10 @@ export async function updateCompanyQuestion(pool: Pool, actor: Actor, id: string
   const updated = await pool.query(
     `UPDATE company_questions
         SET speciality = $3, section = $4, type = $5, title_ar = $6, title_en = $7,
-            options = $8::jsonb, correct_answer = $9::jsonb, difficulty = $10, updated_at = now()
+            options = $8::jsonb, correct_answer = $9::jsonb, difficulty = $10,
+            topic = $11, rationale = $12::jsonb, model_answer = $13, rubric = $14::jsonb, language = $15, updated_at = now()
       WHERE company_id = $1 AND id = $2
-      RETURNING id, speciality, section, type, title_ar, title_en, options, correct_answer, difficulty`,
+      RETURNING id, speciality, section, type, title_ar, title_en, options, correct_answer, difficulty, topic, rationale, model_answer, rubric, language`,
     [
       actor.companyId,
       id,
@@ -173,6 +180,11 @@ export async function updateCompanyQuestion(pool: Pool, actor: Actor, id: string
       shape.options ? JSON.stringify(shape.options) : null,
       shape.correct_answer === null ? null : JSON.stringify(shape.correct_answer),
       shape.difficulty,
+      shape.topic ?? null,
+      shape.rationale ? JSON.stringify(shape.rationale) : null,
+      shape.model_answer ?? null,
+      shape.rubric ? JSON.stringify(shape.rubric) : null,
+      shape.language ?? null,
     ],
   );
   if (!updated.rowCount) throw new DomainError(ERROR_CODES.NOT_FOUND);

@@ -282,7 +282,7 @@ describe.skipIf(!url)("دخول المتقدم: التعريف والموافق�
     expect(live.questions.map((question) => question.position)).toEqual([1, 2, 3, 4, 5, 6]);
     // القاعدة 9: بلا الإجابة الصحيحة ولا وسم الناقص — في السؤال وفي خياراته
     for (const question of live.questions) {
-      expect(Object.keys(question).sort()).toEqual(["id", "max_answer_chars", "options", "points", "position", "title_ar", "title_en", "type"]);
+      expect(Object.keys(question).sort()).toEqual(["id", "language", "max_answer_chars", "options", "points", "position", "title_ar", "title_en", "type"]);
       for (const option of question.options ?? []) expect(Object.keys(option).sort()).toEqual(["id", "text_ar", "text_en"]);
     }
     // ثبات الترتيب: طلب ثانٍ، ثم استكمال برمز جديد

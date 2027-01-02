@@ -23,12 +23,15 @@ export async function seedBank(pool: Pool): Promise<SeedBankResult> {
     for (const item of BANK_QUESTIONS) {
       const shape = item.shape;
       const result = await client.query(
-        `INSERT INTO bank_questions (id, speciality, section, type, title_ar, title_en, options, correct_answer, difficulty, is_active)
-         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, TRUE)
+        `INSERT INTO bank_questions (id, speciality, section, type, title_ar, title_en, options, correct_answer, difficulty, is_active,
+                                      topic, rationale, model_answer, rubric, language)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, TRUE, $10, $11::jsonb, $12, $13::jsonb, $14)
          ON CONFLICT (id) DO UPDATE SET
            speciality = EXCLUDED.speciality, section = EXCLUDED.section, type = EXCLUDED.type,
            title_ar = EXCLUDED.title_ar, title_en = EXCLUDED.title_en, options = EXCLUDED.options,
-           correct_answer = EXCLUDED.correct_answer, difficulty = EXCLUDED.difficulty, updated_at = now()
+           correct_answer = EXCLUDED.correct_answer, difficulty = EXCLUDED.difficulty,
+           topic = EXCLUDED.topic, rationale = EXCLUDED.rationale, model_answer = EXCLUDED.model_answer,
+           rubric = EXCLUDED.rubric, language = EXCLUDED.language, updated_at = now()
          RETURNING (xmax = 0) AS inserted`,
         [
           item.id,
@@ -40,6 +43,11 @@ export async function seedBank(pool: Pool): Promise<SeedBankResult> {
           shape.options ? JSON.stringify(shape.options) : null,
           shape.correct_answer === null ? null : JSON.stringify(shape.correct_answer),
           shape.difficulty,
+          shape.topic ?? null,
+          shape.rationale ? JSON.stringify(shape.rationale) : null,
+          shape.model_answer ?? null,
+          shape.rubric ? JSON.stringify(shape.rubric) : null,
+          shape.language ?? null,
         ],
       );
       if (result.rows[0].inserted) inserted += 1;

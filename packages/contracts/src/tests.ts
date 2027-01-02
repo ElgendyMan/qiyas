@@ -1,7 +1,7 @@
 /** عقود قوالب الوظائف والاختبارات (US-C5 إلى US-C8). */
 import type { ListMeta, QuestionSectionName, QuestionSnapshot, SpecialityName } from "./questions.js";
 
-export const JOB_TEMPLATE_IDS = ["frontend", "support", "sales"] as const;
+export const JOB_TEMPLATE_IDS = ["frontend", "support", "sales", "it_support", "network", "soc"] as const;
 export type JobTemplateId = (typeof JOB_TEMPLATE_IDS)[number];
 
 /** القالب بيانات إصدارية في المستودع تشير إلى معرفات ثابتة من البنك — ليست سطرًا في قاعدة البيانات. */

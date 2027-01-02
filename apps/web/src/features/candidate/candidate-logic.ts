@@ -104,7 +104,7 @@ export interface AnswerEntry {
   fatal: boolean;
 }
 
-export const isEssay = (question: AttemptQuestion) => question.type === "short_essay";
+export const isEssay = (question: AttemptQuestion) => question.type === "short_essay" || question.type === "code";
 /** أسئلة الاختيار بخياراتها المعروضة (اختيار متعدد أو سيناريو عملي). */
 export const isChoice = (question: AttemptQuestion) => question.options !== null && !isEssay(question);
 

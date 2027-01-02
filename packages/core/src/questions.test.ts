@@ -165,6 +165,11 @@ describe("تطبيع السؤال وبناء لقطته (القاعدة 5)", () 
       correct_answer: "a",
       difficulty: 2,
       max_answer_chars: null,
+      topic: null,
+      rationale: null,
+      model_answer: null,
+      rubric: null,
+      language: null,
     });
     const essay = snapshotOf(normalizeQuestion({ speciality: "sales", section: "language", type: "short_essay", difficulty: 1, title_ar: "…", title_en: "…", options: null, correct_answer: null }));
     expect(essay.max_answer_chars).toBe(500);

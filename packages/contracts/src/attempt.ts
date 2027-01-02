@@ -1,5 +1,5 @@
 /** دخول المتقدم وبدء المحاولة (US-R1 إلى US-R3 والقواعد 1 و7 و9): صفحة التعريف، الموافقة، السؤال التجريبي، حالة المحاولة. */
-import type { QuestionOption, QuestionType } from "./questions.js";
+import type { CodeLanguage, QuestionOption, QuestionType } from "./questions.js";
 
 export const ATTEMPT_STATUSES = ["in_progress", "submitted", "expired", "graded"] as const;
 export type AttemptStatusName = (typeof ATTEMPT_STATUSES)[number];
@@ -156,6 +156,8 @@ export interface AttemptQuestion {
   options: QuestionOption[] | null;
   max_answer_chars: number | null;
   points: number;
+  /** لغة سؤال الكود، وnull لغيره. */
+  language?: CodeLanguage | null;
 }
 
 export interface AttemptState {

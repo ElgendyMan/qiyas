@@ -150,6 +150,12 @@ describe.skipIf(!url)("بنك الأسئلة والأسئلة الخاصة (US-C
             correct_answer: shape.correct_answer,
             difficulty: shape.difficulty,
             max_answer_chars: shape.type === "short_essay" ? 500 : null,
+            // (خطة التنفيذ 7.1) حقول الشرح والموضوع والإجابة النموذجية والمعايير واللغة تُعاد كما في البنك
+            topic: shape.topic ?? null,
+            rationale: shape.rationale ?? null,
+            model_answer: shape.model_answer ?? null,
+            rubric: shape.rubric ?? null,
+            language: shape.language ?? null,
             missing_field: null,
           });
         }
@@ -413,6 +419,11 @@ describe.skipIf(!url)("بنك الأسئلة والأسئلة الخاصة (US-C
         correct_answer: null,
         difficulty: 1,
         max_answer_chars: 500,
+        topic: null,
+        rationale: null,
+        model_answer: null,
+        rubric: null,
+        language: null,
         missing_field: null,
         is_used_in_published: false,
       });

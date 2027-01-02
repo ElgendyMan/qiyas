@@ -1,6 +1,7 @@
 /** نموذج السؤال الخاص (US-C4): الأنواع الأربعة، تحقق قبل الحفظ عند الحقول، وسم «ينقص حقل»/«مستخدم»، ومعاينة كما يراها المتقدم. */
 
-import { QUESTION_SECTIONS, QUESTION_TYPES, type QuestionType, type QuestionView, SPECIALITIES, type SpecialityName } from "@qiyas/contracts";
+import { CODE_LANGUAGES, QUESTION_SECTIONS, QUESTION_TYPES, type QuestionType, type QuestionView, SPECIALITIES, type SpecialityName } from "@qiyas/contracts";
+import { CODE_MAX_ANSWER_CHARS } from "@qiyas/core/questions";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../i18n/index.js";
 import { questionApi } from "../../shared/api.js";
@@ -345,6 +346,23 @@ export function QuestionFormPage({ id }: { id: string | null }) {
         ) : null}
 
         {draft.type === "short_essay" ? <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800">{t("q.essayNote")}</p> : null}
+        {draft.type === "code" ? (
+          <div className="space-y-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-800">
+            <p>{t("q.codeNote")}</p>
+            <Select label={t("q.codeLanguage")} value={draft.language ?? ""} onChange={(event) => set("language", (event.target.value || null) as QuestionDraft["language"])} onBlur={() => touch("language")}>
+              <option value="">{t("common.select")}</option>
+              {CODE_LANGUAGES.map((value) => (
+                <option key={value} value={value}>
+                  {t(`q.codeLang_${value}`)}
+                </option>
+              ))}
+            </Select>
+            <label className="block space-y-1">
+              <span className="text-sm font-medium text-slate-700">{t("q.modelAnswer")}</span>
+              <textarea dir="auto" rows={6} maxLength={CODE_MAX_ANSWER_CHARS} value={draft.model_answer ?? ""} onChange={(event) => set("model_answer", event.target.value)} className={`${TEXTAREA} font-mono`} />
+            </label>
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
           <button type="submit" disabled={busy !== null} className="rounded-lg bg-sky-700 px-6 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50">

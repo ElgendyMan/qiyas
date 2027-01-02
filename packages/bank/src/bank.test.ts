@@ -1,12 +1,18 @@
 import { JOB_TEMPLATE_IDS, QUESTION_SECTIONS, SPECIALITIES } from "@qiyas/contracts";
 import { bankQuestionId, isUuid, testPace } from "@qiyas/core";
 import { describe, expect, it } from "vitest";
-import { BANK_BY_KEY, BANK_QUESTIONS, bankIntegrityErrors, JOB_TEMPLATES, jobTemplateSummaries } from "./index.js";
+import { BANK_BY_KEY, BANK_QUESTIONS, bankIntegrityErrors, JOB_TEMPLATES, jobTemplateSummaries, RICH_PACKS } from "./index.js";
 
 /** التوزيع المخطط لكل تخصص: تقني 20، منطق 12، لغة 9، سلوك 9. */
 const SECTION_PLAN: Record<string, number> = { technical: 20, logical: 12, language: 9, behavioral: 9 };
 /** الأنواع: اختيار 25، صواب/خطأ 10، سيناريو 8، مقال 7. */
 const TYPE_PLAN: Record<string, number> = { multiple_choice: 25, true_false: 10, work_scenario: 8, short_essay: 7 };
+/** حزم المرحلة 0 (خطة التنفيذ 8.2): تقني 30 (24 اختيار + 6 صح/خطأ)، منطقي 8 (6 + 2)، سلوكي 8، لغة 4 مقالات. */
+const PACK_SECTION_PLAN: Record<string, number> = { technical: 30, logical: 8, language: 4, behavioral: 8 };
+const PACK_TYPE_PLAN: Record<string, number> = { multiple_choice: 30, true_false: 8, work_scenario: 8, short_essay: 4 };
+/** توزيع الصعوبة في حزم المرحلة 0: سهل 18، متوسط 22، صعب 10. */
+const PACK_DIFFICULTY_PLAN: Record<string, number> = { 1: 18, 2: 22, 3: 10 };
+const LEGACY = SPECIALITIES.filter((name) => name !== "general" && !RICH_PACKS.includes(name));
 
 /** حروف فارسية/عرضية لا تصلح في نص عربي معياري (كاف ونبرة ويه الفارسية وأشكال العرض). */
 const FOREIGN = /[\u06A9\u06CC\u06C1\u06D2\u200C\u200F\u200E]|[\uFB50-\uFDFF\uFE70-\uFEFF]/;
@@ -18,14 +24,34 @@ function count<T>(items: T[], pick: (item: T) => string): Record<string, number>
 }
 
 describe("بنك الأسئلة", () => {
-  it("سليم: 201 سؤالًا، 50 على الأقل لكل تخصص، بمعرفات ثابتة فريدة", () => {
+  it("سليم: 351 سؤالًا في 7 تخصصات، 50 على الأقل لكل تخصص، بمعرفات ثابتة فريدة", () => {
     expect(bankIntegrityErrors()).toEqual([]);
-    expect(BANK_QUESTIONS).toHaveLength(201);
+    expect(BANK_QUESTIONS).toHaveLength(351);
     for (const speciality of SPECIALITIES) {
       expect(BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality)).toHaveLength(speciality === "general" ? 51 : 50);
     }
-    expect(new Set(BANK_QUESTIONS.map((item) => item.id)).size).toBe(201);
-    expect(new Set(BANK_QUESTIONS.map((item) => item.key)).size).toBe(201);
+    expect(new Set(BANK_QUESTIONS.map((item) => item.id)).size).toBe(351);
+    expect(new Set(BANK_QUESTIONS.map((item) => item.key)).size).toBe(351);
+  });
+
+  it("حزم المرحلة 0: كل سؤال بوسم موضوع وشرح كل اختيار، وكل مقال بإجابة نموذجية ومعايير (خطة التنفيذ 8.2)", () => {
+    for (const item of BANK_QUESTIONS.filter((question) => RICH_PACKS.includes(question.shape.speciality))) {
+      const shape = item.shape;
+      expect(shape.topic, item.key).toBeTruthy();
+      if (shape.options && typeof shape.correct_answer === "string") {
+        expect(shape.rationale?.right_ar, item.key).toBeTruthy();
+        expect(shape.rationale?.right_en, item.key).toBeTruthy();
+        for (const option of shape.options) {
+          if (option.id === shape.correct_answer) continue;
+          expect(shape.rationale?.wrong_ar[option.id], `${item.key}:${option.id}`).toBeTruthy();
+          expect(shape.rationale?.wrong_en[option.id], `${item.key}:${option.id}`).toBeTruthy();
+        }
+      }
+      if (shape.type === "short_essay") {
+        expect(shape.model_answer, item.key).toContain("\n\n");
+        expect(shape.rubric?.length, item.key).toBeGreaterThan(0);
+      }
+    }
   });
 
   it("كل سؤال ثنائي اللغة ومكتوب بعربية معيارية", () => {
@@ -76,14 +102,31 @@ describe("بنك الأسئلة", () => {
     }
   });
 
-  // The section plan applies to job specialities; "general" is aptitude only.
-  it.each(SPECIALITIES.filter((name) => name !== "general"))("%s: التوزيع المخطط على الأقسام والأنواع", (speciality) => {
+  // The legacy section plan applies to the original job specialities; "general" is aptitude only.
+  it.each(LEGACY)("%s: التوزيع المخطط على الأقسام والأنواع", (speciality) => {
     const items = BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality);
     for (const section of QUESTION_SECTIONS) {
       expect(count(items, (item) => item.shape.section)[section], section).toBe(SECTION_PLAN[section]);
     }
     for (const [type, planned] of Object.entries(TYPE_PLAN)) {
       expect(count(items, (item) => item.shape.type)[type], type).toBe(planned);
+    }
+    for (const item of items) expect(item.shape.difficulty).toBeGreaterThanOrEqual(1);
+    for (const item of items) expect(item.shape.difficulty).toBeLessThanOrEqual(3);
+  });
+
+  // حزم المرحلة 0: تقني 30 / منطقي 8 / سلوكي 8 / لغة 4، وسهل 18 / متوسط 22 / صعب 10 (خطة التنفيذ 8.2)
+  it.each(RICH_PACKS)("%s: توزيع الحزمة على الأقسام والأنواع والصعوبة", (speciality) => {
+    const items = BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality);
+    for (const section of QUESTION_SECTIONS) {
+      expect(count(items, (item) => item.shape.section)[section], section).toBe(PACK_SECTION_PLAN[section]);
+    }
+    for (const [type, planned] of Object.entries(PACK_TYPE_PLAN)) {
+      expect(count(items, (item) => item.shape.type)[type], type).toBe(planned);
+    }
+    const difficulty = count(items, (item) => String(item.shape.difficulty));
+    for (const [level, planned] of Object.entries(PACK_DIFFICULTY_PLAN)) {
+      expect(difficulty[level], `صعوبة ${level}`).toBe(planned);
     }
     for (const item of items) expect(item.shape.difficulty).toBeGreaterThanOrEqual(1);
     for (const item of items) expect(item.shape.difficulty).toBeLessThanOrEqual(3);
@@ -123,7 +166,7 @@ describe("بنك الأسئلة", () => {
 });
 
 describe("قوالب الوظائف", () => {
-  it("ثلاثة قوالب: 20 سؤالًا و30 نقطة لكل منها، وكل مرجع موجود", () => {
+  it("ستة قوالب: 20 سؤالًا و30 نقطة لكل منها، وكل مرجع موجود", () => {
     expect(JOB_TEMPLATES.map((item) => item.id)).toEqual([...JOB_TEMPLATE_IDS]);
     for (const tpl of JOB_TEMPLATES) {
       expect(tpl.questions).toHaveLength(20);
@@ -135,17 +178,21 @@ describe("قوالب الوظائف", () => {
 
   it("الملخص يعرض الوصف والمدة وعدد الأسئلة وتوزيع الأقسام وإجمالي النقاط", () => {
     const summaries = jobTemplateSummaries();
-    expect(summaries).toHaveLength(3);
+    expect(summaries).toHaveLength(JOB_TEMPLATE_IDS.length);
     for (const summary of summaries) {
       expect(summary.question_count).toBe(20);
       expect(summary.total_points).toBe(30);
       expect(summary.sections.reduce((sum, item) => sum + item.count, 0)).toBe(20);
       expect(summary.description_ar).toBeTruthy();
       expect(summary.description_en).toBeTruthy();
-      expect(summary.sections.find((item) => item.section === "technical")?.count).toBe(8);
-      expect(summary.sections.find((item) => item.section === "logical")?.count).toBe(4);
-      expect(summary.sections.find((item) => item.section === "language")?.count).toBe(3);
-      expect(summary.sections.find((item) => item.section === "behavioral")?.count).toBe(5);
+      // توزيع الأقسام الثابت خاص بالقوالب الأصلية؛ قوالب الحزم: 14 تقنيًا و2 لكل قسم آخر
+      const technical = summary.sections.find((item) => item.section === "technical")?.count;
+      expect(technical).toBe(RICH_PACKS.includes(summary.speciality) ? 14 : 8);
+      expect(summary.sections.find((item) => item.section === "technical")?.count).toBe(technical!);
+      const pack = RICH_PACKS.includes(summary.speciality);
+      expect(summary.sections.find((item) => item.section === "logical")?.count).toBe(pack ? 2 : 4);
+      expect(summary.sections.find((item) => item.section === "language")?.count).toBe(pack ? 2 : 3);
+      expect(summary.sections.find((item) => item.section === "behavioral")?.count).toBe(pack ? 2 : 5);
     }
   });
 

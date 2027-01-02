@@ -716,6 +716,8 @@ export async function attemptState(pool: Pool, token: string, webBaseUrl = ""): 
       options: options as AttemptQuestion["options"],
       max_answer_chars: snapshot.max_answer_chars,
       points: Number(question.points),
+      // لغة سؤال الكود (خطة التنفيذ 3.7): الواجهة تعرض المحرر بخط ثابت ووسم اللغة؛ لا شيء من الإجابة النموذجية
+      language: snapshot.language ?? null,
     };
   });
   return {

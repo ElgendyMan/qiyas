@@ -1,6 +1,6 @@
 /** مخططات دخول المتقدم (US-R1 إلى R3 وUS-R6 إلى R8): رمز واحد بالضبط، الموافقة لبدء المحاولة، ونوع الإشارة، وشكل الإجابة المحفوظة. */
 import { ATTEMPT_EVENT_TYPES } from "@qiyas/contracts";
-import { ESSAY_MAX_ANSWER_CHARS } from "@qiyas/core";
+import { CODE_MAX_ANSWER_CHARS } from "@qiyas/core";
 
 const nullableText = (max: number) => ({ anyOf: [{ type: "string", maxLength: max }, { type: "null" }] });
 
@@ -51,7 +51,8 @@ export const saveAnswerSchema = {
     additionalProperties: false,
     properties: {
       answer: { anyOf: [{ type: "integer", minimum: 1, maximum: 5 }, { type: "boolean" }] },
-      answer_text: { type: "string", maxLength: ESSAY_MAX_ANSWER_CHARS },
+      // (خطة التنفيذ 3.7) سؤال الكود نص أطول (5000)؛ الحد الأدق لكل سؤال يفحصه منطق الخدمة من لقطته
+      answer_text: { type: "string", maxLength: CODE_MAX_ANSWER_CHARS },
     },
     anyOf: [{ required: ["answer"] }, { required: ["answer_text"] }],
   },
