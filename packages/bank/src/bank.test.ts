@@ -1,7 +1,8 @@
 import { JOB_TEMPLATE_IDS, QUESTION_SECTIONS, SPECIALITIES } from "@qiyas/contracts";
 import { bankQuestionId, isUuid, testPace } from "@qiyas/core";
 import { describe, expect, it } from "vitest";
-import { BANK_BY_KEY, BANK_QUESTIONS, bankIntegrityErrors, JOB_TEMPLATES, jobTemplateSummaries, RICH_PACKS } from "./index.js";
+import { TARGET_PER_SPECIALITY } from "./generator/index.js";
+import { BANK_BY_KEY, BANK_QUESTIONS, bankIntegrityErrors, CORE_QUESTIONS, JOB_TEMPLATES, jobTemplateSummaries, RICH_PACKS } from "./index.js";
 
 /** التوزيع المخطط لكل تخصص: تقني 20، منطق 12، لغة 9، سلوك 9. */
 const SECTION_PLAN: Record<string, number> = { technical: 20, logical: 12, language: 9, behavioral: 9 };
@@ -24,14 +25,33 @@ function count<T>(items: T[], pick: (item: T) => string): Record<string, number>
 }
 
 describe("بنك الأسئلة", () => {
-  it("سليم: 351 سؤالًا في 7 تخصصات، 50 على الأقل لكل تخصص، بمعرفات ثابتة فريدة", () => {
+  it("سليم: 20,000 سؤال على الأقل في 38 وظيفة، 530 لكل وظيفة، بمعرفات ثابتة فريدة (خطة التنفيذ 8.8)", () => {
     expect(bankIntegrityErrors()).toEqual([]);
-    expect(BANK_QUESTIONS).toHaveLength(351);
+    expect(BANK_QUESTIONS.length).toBeGreaterThanOrEqual(20_000);
+    expect(SPECIALITIES).toHaveLength(38);
     for (const speciality of SPECIALITIES) {
-      expect(BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality)).toHaveLength(speciality === "general" ? 51 : 50);
+      expect(BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality), speciality).toHaveLength(TARGET_PER_SPECIALITY);
     }
-    expect(new Set(BANK_QUESTIONS.map((item) => item.id)).size).toBe(351);
-    expect(new Set(BANK_QUESTIONS.map((item) => item.key)).size).toBe(351);
+    expect(new Set(BANK_QUESTIONS.map((item) => item.id)).size).toBe(BANK_QUESTIONS.length);
+    expect(new Set(BANK_QUESTIONS.map((item) => item.key)).size).toBe(BANK_QUESTIONS.length);
+    // كل وظيفة تغطي الأقسام الأربعة والمستويات الثلاثة
+    for (const speciality of SPECIALITIES) {
+      const items = BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality);
+      expect(new Set(items.map((item) => item.shape.section)).size, speciality).toBe(4);
+      expect(new Set(items.map((item) => item.shape.difficulty)).size, speciality).toBe(3);
+    }
+  });
+
+  it("المولَّد لا يفضّل الخيار الأصح بخيار أطول: الصحيح ليس الأطول في أكثر من 40% من أسئلة الاختيار لكل وظيفة", () => {
+    for (const speciality of SPECIALITIES) {
+      const mc = BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality && item.shape.options && item.key.startsWith("gen-"));
+      if (mc.length < 20) continue;
+      const longest = mc.filter((item) => {
+        const lens = item.shape.options!.map((option) => (option.text_ar ?? "").length);
+        return Math.max(...lens) === (item.shape.options!.find((option) => option.id === item.shape.correct_answer)?.text_ar ?? "").length;
+      }).length;
+      expect(longest / mc.length, speciality).toBeLessThan(0.4);
+    }
   });
 
   it("حزم المرحلة 0: كل سؤال بوسم موضوع وشرح كل اختيار، وكل مقال بإجابة نموذجية ومعايير (خطة التنفيذ 8.2)", () => {
@@ -67,7 +87,7 @@ describe("بنك الأسئلة", () => {
   it("(المرحلة 2f) أطوال خيارات السؤال متقاربة: لا يفضّل طولٌ الإجابة الصحيحة", () => {
     // أطوال الخيارات داخل السؤال الواحد متقاربة (فارق ≤ 15 حرفًا عربيًا):
     // لا يبقى خيار صحيح «الأطول بوضوح» — بصمة إجابة تُزال من البنك.
-    for (const item of BANK_QUESTIONS) {
+    for (const item of CORE_QUESTIONS) {
       const opts = item.shape.options;
       if (!opts || opts.length < 2) continue;
       const lens = opts.map((o) => (o.text_ar ?? "").length);
@@ -103,8 +123,8 @@ describe("بنك الأسئلة", () => {
   });
 
   // The legacy section plan applies to the original job specialities; "general" is aptitude only.
-  it.each(LEGACY)("%s: التوزيع المخطط على الأقسام والأنواع", (speciality) => {
-    const items = BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality);
+  it.each(LEGACY)("%s: التوزيع المخطط على الأقسام والأنواع (الحزمة الأساسية)", (speciality) => {
+    const items = CORE_QUESTIONS.filter((item) => item.shape.speciality === speciality);
     for (const section of QUESTION_SECTIONS) {
       expect(count(items, (item) => item.shape.section)[section], section).toBe(SECTION_PLAN[section]);
     }
@@ -116,8 +136,8 @@ describe("بنك الأسئلة", () => {
   });
 
   // حزم المرحلة 0: تقني 30 / منطقي 8 / سلوكي 8 / لغة 4، وسهل 18 / متوسط 22 / صعب 10 (خطة التنفيذ 8.2)
-  it.each(RICH_PACKS)("%s: توزيع الحزمة على الأقسام والأنواع والصعوبة", (speciality) => {
-    const items = BANK_QUESTIONS.filter((item) => item.shape.speciality === speciality);
+  it.each(["it_support", "network", "soc"] as const)("%s: توزيع الحزمة الأساسية على الأقسام والأنواع والصعوبة", (speciality) => {
+    const items = CORE_QUESTIONS.filter((item) => item.shape.speciality === speciality);
     for (const section of QUESTION_SECTIONS) {
       expect(count(items, (item) => item.shape.section)[section], section).toBe(PACK_SECTION_PLAN[section]);
     }

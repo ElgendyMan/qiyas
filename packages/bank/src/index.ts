@@ -8,6 +8,7 @@ import { isUuid, validateQuestionShape } from "@qiyas/core";
 import type { BankQuestion } from "./define.js";
 import { FRONTEND } from "./frontend.js";
 import { GENERAL } from "./general.js";
+import { generateFor, TARGET_PER_SPECIALITY } from "./generator/index.js";
 import { IT_SUPPORT } from "./it-support.js";
 import { NETWORK } from "./network.js";
 import { SALES } from "./sales.js";
@@ -18,11 +19,20 @@ import { JOB_TEMPLATES, templateSummary } from "./templates.js";
 /** الحد الأدنى لإطلاق منصة: 50 سؤالًا لكل تخصص × 3 (خطة التنفيذ). */
 export const BANK_MIN_PER_SPECIALITY = 50;
 
-export const BANK_QUESTIONS: BankQuestion[] = [...FRONTEND, ...SUPPORT, ...SALES, ...GENERAL, ...IT_SUPPORT, ...NETWORK, ...SOC];
+export const RICH_PACKS: readonly SpecialityName[] = SPECIALITIES.filter((name) => !["frontend", "support", "sales", "general"].includes(name));
+
+/** الحزم الأساسية المنشورة يدويًا (50 لكل تخصص) قبل التوليد. */
+export const CORE_QUESTIONS: BankQuestion[] = [...FRONTEND, ...SUPPORT, ...SALES, ...GENERAL, ...IT_SUPPORT, ...NETWORK, ...SOC];
+
+export const BANK_QUESTIONS: BankQuestion[] = [
+  ...CORE_QUESTIONS,
+  ...SPECIALITIES.flatMap((speciality) =>
+    generateFor(speciality, CORE_QUESTIONS.filter((item) => item.shape.speciality === speciality).length),
+  ),
+];
 
 /** حزم المرحلة 0 (خطة التنفيذ 8.2): كل سؤال بوسم موضوع وشرح لكل اختيار، وكل مقال بإجابة نموذجية ومعايير تصحيح —
  * سلامة الحزمة ترفض أي نقص فيها، بخلاف الحزم القديمة (frontend/support/sales/general) التي تسبق هذه القواعد. */
-export const RICH_PACKS: readonly SpecialityName[] = ["it_support", "network", "soc"];
 export const BANK_BY_KEY: ReadonlyMap<string, BankQuestion> = new Map(BANK_QUESTIONS.map((item) => [item.key, item]));
 
 export type { JobTemplate, JobTemplateSummary };
@@ -55,8 +65,8 @@ export function bankIntegrityErrors(): string[] {
       }
       if (shape.options && typeof shape.correct_answer === "string") {
         const wrong = shape.options.filter((option) => option.id !== shape.correct_answer);
-        if (!shape.rationale || !shape.rationale.right_ar || !shape.rationale.right_en) errors.push(`حزمة ${shape.speciality}: شرح الإجابة الصحيحة مفقود: ${question.key}`);
-        else if (wrong.some((option) => !shape.rationale?.wrong_ar[option.id] || !shape.rationale.wrong_en[option.id])) errors.push(`حزمة ${shape.speciality}: شرح اختيار خاطئ مفقود: ${question.key}`);
+        if (!shape.rationale?.right_ar || !shape.rationale.right_en) errors.push(`حزمة ${shape.speciality}: شرح الإجابة الصحيحة مفقود: ${question.key}`);
+        else if (wrong.some((option) => !shape.rationale?.wrong_ar[option.id] || !shape.rationale?.wrong_en[option.id])) errors.push(`حزمة ${shape.speciality}: شرح اختيار خاطئ مفقود: ${question.key}`);
       }
     }
   }

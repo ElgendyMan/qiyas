@@ -118,10 +118,14 @@ describe.skipIf(!url)("بنك الأسئلة والأسئلة الخاصة (US-C
       expect(first.total_pages).toBe(Math.ceil(BANK_QUESTIONS.length / 20));
       expect(first.items).toHaveLength(20);
 
+      // تغطية البنك كله (20,000 سؤال) بصفحات من 100 حتى تبقى التغطية كاملة في زون معقول
+      const PAGE = 100;
+      const pages = Math.ceil(BANK_QUESTIONS.length / PAGE);
       const seen = new Set<string>();
-      for (let page = 1; page <= first.total_pages; page += 1) {
-        const res = await bankList({ page });
+      for (let page = 1; page <= pages; page += 1) {
+        const res = await bankList({ page, page_size: PAGE });
         expect(res.total).toBe(first.total);
+        expect(res.total_pages).toBe(pages);
         for (const item of res.items) {
           expect(seen.has(item.id), `سؤال مكرر بين الصفحات: ${item.id}`).toBe(false);
           seen.add(item.id);
@@ -129,14 +133,14 @@ describe.skipIf(!url)("بنك الأسئلة والأسئلة الخاصة (US-C
       }
       expect(seen.size).toBe(BANK_QUESTIONS.length);
       expect(BANK_QUESTIONS.filter((item) => !seen.has(item.id))).toEqual([]);
-      const last = await bankList({ page: first.total_pages });
-      expect(last.items).toHaveLength(BANK_QUESTIONS.length - 20 * (first.total_pages - 1));
+      const last = await bankList({ page: pages, page_size: PAGE });
+      expect(last.items).toHaveLength(BANK_QUESTIONS.length - PAGE * (pages - 1));
     });
 
     it("معاينة السؤال تعرض نسختيه وجوابه الصحيح وصعوبته وقسمه — مطابقة لمحتوى البنك", async () => {
       const byId = new Map(BANK_QUESTIONS.map((item) => [item.id, item.shape]));
-      for (let page = 1; page <= Math.ceil(BANK_QUESTIONS.length / 20); page += 1) {
-        for (const item of (await bankList({ page })).items) {
+      for (let page = 1; page <= Math.ceil(BANK_QUESTIONS.length / 100); page += 1) {
+        for (const item of (await bankList({ page, page_size: 100 })).items) {
           const shape = byId.get(item.id) as QuestionShape;
           expect(item).toEqual({
             id: item.id,
@@ -166,24 +170,25 @@ describe.skipIf(!url)("بنك الأسئلة والأسئلة الخاصة (US-C
       const cases: Array<{ query: Query; match: (shape: QuestionShape) => boolean }> = [
         { query: { speciality: "support" }, match: (shape) => shape.speciality === "support" },
         { query: { speciality: "sales", section: "technical" }, match: (shape) => shape.speciality === "sales" && shape.section === "technical" },
-        { query: { type: "true_false" }, match: (shape) => shape.type === "true_false" },
-        { query: { section: "behavioral", type: "work_scenario" }, match: (shape) => shape.section === "behavioral" && shape.type === "work_scenario" },
-        { query: { difficulty: 3 }, match: (shape) => shape.difficulty === 3 },
-        { query: { lang: "ar" }, match: (shape) => shape.title_ar !== null },
-        { query: { lang: "en" }, match: (shape) => shape.title_en !== null },
-        { query: { lang: "both" }, match: (shape) => shape.title_ar !== null && shape.title_en !== null },
+        // الحالات الواسعة تُقيَّد بتخصص واحد حتى لا تمسح البنك كله (20,000) في كل صفحة — الدلالة نفسها
+        { query: { speciality: "network", type: "true_false" }, match: (shape) => shape.speciality === "network" && shape.type === "true_false" },
+        { query: { speciality: "network", section: "behavioral", type: "work_scenario" }, match: (shape) => shape.speciality === "network" && shape.section === "behavioral" && shape.type === "work_scenario" },
+        { query: { speciality: "soc", difficulty: 3 }, match: (shape) => shape.speciality === "soc" && shape.difficulty === 3 },
+        { query: { speciality: "soc", lang: "ar" }, match: (shape) => shape.speciality === "soc" && shape.title_ar !== null },
+        { query: { speciality: "soc", lang: "en" }, match: (shape) => shape.speciality === "soc" && shape.title_en !== null },
+        { query: { speciality: "soc", lang: "both" }, match: (shape) => shape.speciality === "soc" && shape.title_ar !== null && shape.title_en !== null },
         {
           query: { speciality: "frontend", section: "technical", type: "multiple_choice", difficulty: 2, lang: "both" },
           match: (shape) => shape.speciality === "frontend" && shape.section === "technical" && shape.type === "multiple_choice" && shape.difficulty === 2,
         },
       ];
       for (const testCase of cases) {
-        const res = await bankList(testCase.query);
+        const res = await bankList({ ...testCase.query, page_size: 100 });
         const expected = BANK_QUESTIONS.filter((item) => testCase.match(item.shape));
         expect(res.total, JSON.stringify(testCase.query)).toBe(expected.length);
         // تُجلب كل النتائج صفحة صفحة حتى تتطابق الأعداد وإن تجاوزت 20
         const ids = [...res.items.map((item) => item.id)];
-        for (let page = 2; page <= res.total_pages; page += 1) ids.push(...(await bankList({ ...testCase.query, page })).items.map((item) => item.id));
+        for (let page = 2; page <= res.total_pages; page += 1) ids.push(...(await bankList({ ...testCase.query, page, page_size: 100 })).items.map((item) => item.id));
         expect([...ids].sort(), JSON.stringify(testCase.query)).toEqual(expected.map((item) => item.id).sort());
       }
     });
@@ -232,7 +237,7 @@ describe.skipIf(!url)("بنك الأسئلة والأسئلة الخاصة (US-C
       const size = await bankList({ page_size: 100 });
       expect(size.items).toHaveLength(100);
       expect(size.total_pages).toBe(Math.ceil(BANK_QUESTIONS.length / 100));
-      const beyond = await bankList({ page: 999 });
+      const beyond = await bankList({ page: 99_999 });
       expect(beyond.items).toEqual([]);
       expect(beyond.total).toBe(BANK_QUESTIONS.length);
 

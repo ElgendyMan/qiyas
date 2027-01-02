@@ -30,8 +30,8 @@ export class DrawError extends Error {
   }
 }
 
-/** مولد أرقام حتمي (mulberry32) من تجزئة السلسلة — نفس البذرة تعطي نفس التسلسل دائمًا. */
-function rngOf(seed: string): () => number {
+/** مولد أرقام حتمي (mulberry32) من تجزئة السلسلة — نفس البذرة تعطي نفس التسلسل دائمًا. يُستخدم في السحب وفي مولّد الحزم. */
+export function rngOf(seed: string): () => number {
   let h = 1779033703 ^ seed.length;
   for (let i = 0; i < seed.length; i += 1) {
     h = Math.imul(h ^ seed.charCodeAt(i), 3432918353);

@@ -69,7 +69,7 @@ describe("drawQuestions", () => {
   });
 
   it("أخطاء صريحة: بلوبرنت يفوق الحزمة، أو بلا أسئلة، أو نسب غير صحيحة", () => {
-    expect(() => drawQuestions(BANK_QUESTIONS, { speciality: "it_support" as const, blueprint: [{ section: "language", count: 5 }], profile: DIFFICULTY_PROFILES.mid, seed: "e" })).toThrow(DrawError);
+    expect(() => drawQuestions(BANK_QUESTIONS, { speciality: "it_support" as const, blueprint: [{ section: "language", count: 5_000 }], profile: DIFFICULTY_PROFILES.mid, seed: "e" })).toThrow(DrawError);
     expect(() => drawQuestions(BANK_QUESTIONS, { speciality: "it_support" as const, blueprint: [], profile: DIFFICULTY_PROFILES.mid, seed: "e" })).toThrow(/بلا أسئلة/);
     expect(() => drawQuestions(BANK_QUESTIONS, { speciality: "it_support" as const, blueprint, profile: { 1: 0.5, 2: 0.5, 3: 0.5 }, seed: "e" })).toThrow(/تجمع إلى 1/);
   });

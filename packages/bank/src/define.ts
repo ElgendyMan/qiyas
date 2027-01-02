@@ -22,7 +22,8 @@ type EssayRow = readonly [key: string, difficulty: number, title_ar: string, tit
 
 const OPTION_IDS = ["a", "b", "c", "d", "e"] as const;
 
-function toQuestion(speciality: SpecialityName, key: string, shape: QuestionShape): BankQuestion {
+/** يبني سؤال بنك من شكله بعد التحقق — تُستخدمه أدوات التعريف ومولّد الحزم. */
+export function buildQuestion(speciality: SpecialityName, key: string, shape: QuestionShape): BankQuestion {
   const issues = validateQuestionShape({ ...shape });
   if (issues.length > 0) {
     throw new Error(`سؤال بنك غير صالح (${speciality}:${key}): ${issues.map((item) => item.field).join(", ")}`);
@@ -42,7 +43,7 @@ export function choice(
   rows: ChoiceRow[],
 ): BankQuestion[] {
   return rows.map(([key, difficulty, title_ar, title_en, options, correct]) =>
-    toQuestion(speciality, key, {
+    buildQuestion(speciality, key, {
       speciality,
       section,
       type,
@@ -58,7 +59,7 @@ export function choice(
 /** صواب/خطأ: بلا اختيارات، والإجابة قيمة منطقية. */
 export function trueFalse(speciality: SpecialityName, section: QuestionSectionName, rows: BoolRow[]): BankQuestion[] {
   return rows.map(([key, difficulty, title_ar, title_en, answer]) =>
-    toQuestion(speciality, key, {
+    buildQuestion(speciality, key, {
       speciality,
       section,
       type: "true_false",
@@ -74,7 +75,7 @@ export function trueFalse(speciality: SpecialityName, section: QuestionSectionNa
 /** مقال قصير: بلا إجابة صحيحة؛ الدرجة تُمنح بالتصحيح اليدوي (الحد 500 حرف). */
 export function essay(speciality: SpecialityName, section: QuestionSectionName, rows: EssayRow[]): BankQuestion[] {
   return rows.map(([key, difficulty, title_ar, title_en]) =>
-    toQuestion(speciality, key, {
+    buildQuestion(speciality, key, {
       speciality,
       section,
       type: "short_essay",
@@ -113,7 +114,7 @@ const rationaleOf = (options: readonly Pair[], correct: CorrectOption, why: read
 /** اختيار من متعدد أو سيناريو بشرح كل اختيار (الحزم الجديدة). */
 export function richChoice(speciality: SpecialityName, section: QuestionSectionName, type: "multiple_choice" | "work_scenario", rows: RichRow[]): BankQuestion[] {
   return rows.map(([key, difficulty, topic, title_ar, title_en, options, correct, why]) =>
-    toQuestion(speciality, key, {
+    buildQuestion(speciality, key, {
       speciality,
       section,
       type,
@@ -131,7 +132,7 @@ export function richChoice(speciality: SpecialityName, section: QuestionSectionN
 /** صواب/خطأ بشرح الإجابة الصحيحة (الحزم الجديدة). */
 export function richTrueFalse(speciality: SpecialityName, section: QuestionSectionName, rows: RichBoolRow[]): BankQuestion[] {
   return rows.map(([key, difficulty, topic, title_ar, title_en, answer, why]) =>
-    toQuestion(speciality, key, {
+    buildQuestion(speciality, key, {
       speciality,
       section,
       type: "true_false",
@@ -149,7 +150,7 @@ export function richTrueFalse(speciality: SpecialityName, section: QuestionSecti
 /** مقال قصير بإجابة نموذجية (ع/إن) ومعايير تصحيح إلزامية (الحزم الجديدة). */
 export function richEssay(speciality: SpecialityName, section: QuestionSectionName, rows: RichEssayRow[]): BankQuestion[] {
   return rows.map(([key, difficulty, topic, title_ar, title_en, model, rubric]) =>
-    toQuestion(speciality, key, {
+    buildQuestion(speciality, key, {
       speciality,
       section,
       type: "short_essay",
